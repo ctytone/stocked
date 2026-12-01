@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AppData, Meal } from './types'
-import { allocate, consumePastMeals, cookBatch, eatMeal, shoppingList, stockLevel, toggleSkipped } from './planner'
+import {
+  allocate, brokenBatches, consumePastMeals, cookBatch, dropLeftovers, eatMeal, remakeBatch, shoppingList, skipMeal, stockLevel, toggleSkipped,
+} from './planner'
 import { defaultWeekStart, mondayOf, shoppingEnd } from './dates'
 
 const yogurt = { id: 'yog', name: 'Yogurt', location: 'fridge' as const, servingsPerPackage: 8, stock: 0 }
@@ -195,5 +197,42 @@ describe('serving vs. batch recipes', () => {
     // The leftovers never existed, so Wednesday's leftover meal can't be eaten.
     d = consumePastMeals(d, '2026-11-19')
     expect(d.meals.find((m) => m.id === wed.id)?.status).toBe('skipped')
+  })
+})
+
+describe('"didn\'t eat" and the batch alert', () => {
+  const rolls = { id: 'rolls', name: 'Rolls', location: 'pantry' as const, servingsPerPackage: 16, stock: 16 }
+  const sliders = { id: 'sliders', name: 'Sliders', type: 'batch' as const, makes: 4, shelfLifeDays: 4, ingredients: [{ itemId: 'rolls', servings: 16 }] }
+  const cook = { ...meal(week[0], 'dinner', 'recipe', 'sliders'), batchId: 'b1', role: 'cook' as const }
+  const tue = { ...meal(week[1], 'lunch', 'recipe', 'sliders'), batchId: 'b1', role: 'leftover' as const }
+  const wed = { ...meal(week[2], 'dinner', 'recipe', 'sliders'), batchId: 'b1', role: 'leftover' as const }
+  const data = (): AppData => ({ items: [rolls, yogurt], recipes: [sliders], meals: [cook, tue, wed], purchases: [] })
+
+  it('a skipped serving meal leaves the pantry alone and does not roll over', () => {
+    const m = meal(week[0], 'breakfast', 'item', 'yog')
+    const d = skipMeal({ ...data(), items: [{ ...yogurt, stock: 3 }], meals: [m] }, m.id)
+    expect(d.meals[0].status).toBe('skipped')
+    expect(consumePastMeals(d, '2026-11-20').items[0].stock).toBe(3)
+  })
+
+  it('skipping a batch flags the later days that depended on it', () => {
+    expect(brokenBatches(data(), '2026-11-16')).toHaveLength(0)
+    const d = skipMeal(data(), cook.id)
+    const [b] = brokenBatches(d, '2026-11-16')
+    expect(b.leftovers.map((m) => m.id)).toEqual([tue.id, wed.id])
+    expect(d.items.find((i) => i.id === 'rolls')?.stock).toBe(16)
+  })
+
+  it('"make it tomorrow" cooks at the first leftover meal; the rest become its leftovers', () => {
+    const d = remakeBatch(skipMeal(data(), cook.id), 'b1', 'b2', '2026-11-16')
+    expect(brokenBatches(d, '2026-11-16')).toHaveLength(0)
+    expect(d.meals.find((m) => m.id === tue.id)).toMatchObject({ role: 'cook', batchId: 'b2' })
+    expect(d.meals.find((m) => m.id === wed.id)).toMatchObject({ role: 'leftover', batchId: 'b2' })
+    expect(allocate(d, '2026-11-16', '2026-11-22').covered[wed.id]).toBe(true)
+  })
+
+  it('or the leftover meals can be cleared', () => {
+    const d = dropLeftovers(skipMeal(data(), cook.id), 'b1', '2026-11-16')
+    expect(d.meals.map((m) => m.id)).toEqual([cook.id])
   })
 })

@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import type { AppData, Meal, MealType } from '../lib/types'
 import { MEAL_TYPES } from '../lib/types'
 import {
-  allocate, batchItemFor, fmt, isCounted, isExpired, lastLeftoverDay, leftoverId, recipeType, shelfLife, sortMeals,
+  allocate, batchItemFor, brokenBatches, fmt, type BrokenBatch, isCounted, isExpired, lastLeftoverDay, leftoverId, recipeType, shelfLife, sortMeals,
 } from '../lib/planner'
 import { addDays, defaultWeekStart, label, todayKey, weekDays } from '../lib/dates'
 import { ingredientName } from '../lib/ingredients'
@@ -19,7 +19,8 @@ export function mealName(data: Pick<AppData, 'items' | 'recipes'>, m: Pick<Meal,
   return data.items.find((i) => i.id === m.refId)?.name ?? 'Deleted item'
 }
 
-type SlotStatus = '' | 'ok' | 'tobuy' | 'eaten' | 'skipped'
+/** nobatch: a leftover meal whose batch wasn't made. */
+type SlotStatus = '' | 'ok' | 'tobuy' | 'eaten' | 'skipped' | 'nobatch'
 
 function useWide(query = '(min-width: 900px)') {
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
@@ -50,9 +51,11 @@ export function WeekScreen() {
     [items, recipes, meals, purchases, today],
   )
   const slot = (date: string, meal: MealType) => meals.find((m) => m.date === date && m.meal === meal)
+  const broken = useMemo(() => brokenBatches({ items, recipes, meals, purchases }, today), [items, recipes, meals, purchases, today])
+  const orphaned = new Set(broken.flatMap((b) => b.leftovers.map((m) => m.id)))
   const statusOf = (m?: Meal): SlotStatus =>
-    !m ? '' : m.status !== 'planned' ? m.status : covered[m.id] === false ? 'tobuy' : 'ok'
-  const toBuyCount = meals.filter((m) => m.status === 'planned' && m.date >= today && covered[m.id] === false).length
+    !m ? '' : m.status !== 'planned' ? m.status : orphaned.has(m.id) ? 'nobatch' : covered[m.id] === false ? 'tobuy' : 'ok'
+  const toBuyCount = meals.filter((m) => m.status === 'planned' && m.date >= today && covered[m.id] === false && !orphaned.has(m.id)).length
 
   const moveWeek = (n: number) => {
     const next = addDays(monday, 7 * n)
@@ -79,6 +82,7 @@ export function WeekScreen() {
         {status === 'tobuy' && <span className="chip warn">To buy</span>}
         {status === 'eaten' && <span className="chip ok">Eaten</span>}
         {status === 'skipped' && <span className="chip muted-chip">Skipped</span>}
+        {status === 'nobatch' && <span className="chip danger">Not made</span>}
       </button>
     )
   }
@@ -101,6 +105,8 @@ export function WeekScreen() {
         </div>
         <button className="icon-btn" onClick={() => moveWeek(1)} aria-label="Next week"><Icon name="chevronRight" /></button>
       </header>
+
+      {broken.map((b) => <BatchAlert key={b.batchId} broken={b} today={today} />)}
 
       <GettingStarted />
 
@@ -175,6 +181,40 @@ export function WeekScreen() {
   )
 }
 
+/** "Today", "Tomorrow", or the weekday. */
+function dayWord(date: string, today: string): string {
+  if (date === today) return 'Today'
+  if (date === addDays(today, 1)) return 'Tomorrow'
+  return label(date, { weekday: 'long' })
+}
+
+/** On-screen alert when a skipped batch was feeding later meals, with one-tap fixes. */
+function BatchAlert({ broken, today }: { broken: BrokenBatch; today: string }) {
+  const { remakeBatch, dropLeftovers } = useStore.getState()
+  const days = [...new Set(broken.leftovers.map((m) => dayWord(m.date, today)))]
+  const list = days.length > 1 ? `${days.slice(0, -1).join(', ')} and ${days[days.length - 1]}` : days[0]
+  const name = broken.recipe?.name ?? 'A batch'
+  const first = broken.leftovers[0]
+  return (
+    <section className="alert surface" role="alert">
+      <p>
+        <Icon name="alert" size={18} /> <strong>{name}</strong> wasn't made
+        {broken.cook ? <> {broken.cook.date === today ? 'today' : `on ${label(broken.cook.date, { weekday: 'long' })}`}</> : ''}.{' '}
+        {list} depended on it.
+      </p>
+      <div className="actions">
+        <button className="btn ghost small" onClick={() => dropLeftovers(broken.batchId)}>
+          Clear {broken.leftovers.length === 1 ? 'that meal' : 'those meals'}
+        </button>
+        <button className="btn primary small" onClick={() => remakeBatch(broken.batchId)}>
+          Make it {first.date <= addDays(today, 1) ? dayWord(first.date, today).toLowerCase() : dayWord(first.date, today)}{' '}
+          {MEAL_LABEL[first.meal].toLowerCase()}
+        </button>
+      </div>
+    </section>
+  )
+}
+
 /** First-run checklist: pantry → recipe → plan → shop. Disappears once dismissed. */
 function GettingStarted() {
   const items = useStore((s) => s.items)
@@ -226,7 +266,7 @@ function GettingStarted() {
 function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: boolean; onChange: () => void; onClose: () => void }) {
   const items = useStore((s) => s.items)
   const recipes = useStore((s) => s.recipes)
-  const { eat, toggleSkip, removeMeal } = useStore.getState()
+  const { eat, skip, toggleSkip, removeMeal } = useStore.getState()
   const today = todayKey()
   const title = `${label(meal.date, { weekday: 'long' })} · ${MEAL_LABEL[meal.meal]}`
   const recipe = meal.kind === 'recipe' ? recipes.find((r) => r.id === meal.refId) : undefined
@@ -253,7 +293,7 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
       <p className="big">{mealName({ items, recipes }, meal)}</p>
       <p className="muted meal-sub">
         {meal.status === 'eaten' && <span className="stat--up">Eaten. Its servings came out of your pantry.</span>}
-        {meal.status === 'skipped' && 'Marked as not eaten. Its servings are back in your pantry.'}
+        {meal.status === 'skipped' && 'Marked as not eaten. Its servings stay in your pantry.'}
         {meal.status === 'planned' && (covered
           ? <span className="stat--up">You have everything for this.</span>
           : <span className="stat--warn">Some of this is on your shopping list.</span>)}
@@ -325,6 +365,7 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
               {role === 'cook' && leftoverMeals.some((m) => m.status === 'planned') ? 'Remove with leftovers' : 'Remove'}
             </button>
             <button className="btn ghost" onClick={onChange}>Change</button>
+            {canEat && <button className="btn ghost" onClick={() => { skip(meal.id); onClose() }}>Didn't eat</button>}
             {canEat && <button className="btn primary" onClick={() => { eat(meal.id); onClose() }}>I ate it</button>}
           </>
         ) : (
@@ -336,7 +377,9 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
       {meal.status === 'planned' && (
         <p className="hint">
           {canEat
-            ? 'Tap “I ate it” to take it out of your pantry now. Otherwise it happens automatically when the day ends.'
+            ? role === 'cook' && leftoverMeals.some((m) => m.status === 'planned')
+              ? 'If you didn’t make it, tap “Didn’t eat”: the ingredients stay, and you’ll get a quick way to fix the leftover days.'
+              : 'Nothing to do if you ate it: it comes out of your pantry when the day ends. Didn’t eat it? The servings stay.'
             : 'When this day ends, these servings come out of your pantry automatically.'}
         </p>
       )}

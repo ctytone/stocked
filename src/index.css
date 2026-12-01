@@ -411,3 +411,11 @@ input:disabled { opacity: 0.55; }
 .lo-cell.busy { color: var(--soft-orange-text); }
 .lo-cell:disabled { opacity: 0.4; }
 .chip.danger { background: #fde2e2; color: var(--soft-red-text); }
+
+/* Batch alert: a skipped batch was feeding later meals */
+.alert { border-left: 4px solid var(--soft-orange); padding: 14px 16px; margin-bottom: 14px; }
+.alert p { margin: 0; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.alert p svg { color: var(--soft-orange-text); align-self: center; }
+.alert .actions { margin-top: 10px; }
+.dot-s.nobatch { background: var(--soft-red); }
+.slot.nobatch .slot-name { text-decoration: line-through; color: var(--soft-muted); }

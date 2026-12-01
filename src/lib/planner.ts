@@ -247,6 +247,65 @@ export function toggleSkipped(data: AppData, mealId: string): AppData {
   return { ...data, items, meals: data.meals.map((m) => (m.id === mealId ? next : m)) }
 }
 
+/**
+ * "Didn't eat it". A planned meal is skipped and nothing leaves the pantry (servings stay for later; skipped
+ * meals don't roll over). An eaten meal gets its servings put back.
+ */
+export function skipMeal(data: AppData, mealId: string): AppData {
+  const meal = data.meals.find((m) => m.id === mealId)
+  if (!meal || meal.status === 'skipped') return data
+  if (meal.status === 'eaten') return toggleSkipped(data, mealId)
+  const next: Meal = { ...meal, status: 'skipped', used: {} }
+  return { ...data, meals: data.meals.map((m) => (m.id === mealId ? next : m)) }
+}
+
+export interface BrokenBatch {
+  batchId: string
+  recipe?: Recipe
+  /** The skipped cooking meal (missing if it was removed). */
+  cook?: Meal
+  /** Planned leftover meals, today or later, that now have nothing to eat. */
+  leftovers: Meal[]
+}
+
+/** Batches that weren't made but still have leftover meals planned on later days. */
+export function brokenBatches(data: AppData, today: string): BrokenBatch[] {
+  const out = new Map<string, BrokenBatch>()
+  for (const m of sortMeals(data.meals)) {
+    if (m.role !== 'leftover' || !m.batchId || m.status !== 'planned' || m.date < today) continue
+    const cook = data.meals.find((x) => x.batchId === m.batchId && x.role === 'cook')
+    if (cook && cook.status !== 'skipped') continue
+    if (data.items.some((i) => i.id === leftoverId(m.batchId!) && i.stock > EPS)) continue
+    const b = out.get(m.batchId) ?? { batchId: m.batchId, recipe: data.recipes.find((r) => r.id === m.refId), cook, leftovers: [] }
+    b.leftovers.push(m)
+    out.set(m.batchId, b)
+  }
+  return [...out.values()]
+}
+
+/** Fix a broken batch by cooking it at its first leftover meal instead; the rest stay its leftovers. */
+export function remakeBatch(data: AppData, batchId: string, newBatchId: string, today: string): AppData {
+  const broken = brokenBatches(data, today).find((b) => b.batchId === batchId)
+  if (!broken || broken.leftovers.length === 0) return data
+  const [first, ...rest] = broken.leftovers
+  const moved = new Set(rest.map((m) => m.id))
+  return {
+    ...data,
+    meals: data.meals.map((m) =>
+      m.id === first.id ? { ...m, batchId: newBatchId, role: 'cook' as const }
+        : moved.has(m.id) ? { ...m, batchId: newBatchId } : m,
+    ),
+  }
+}
+
+/** Fix a broken batch by clearing the leftover meals that depended on it. */
+export function dropLeftovers(data: AppData, batchId: string, today: string): AppData {
+  const broken = brokenBatches(data, today).find((b) => b.batchId === batchId)
+  if (!broken) return data
+  const gone = new Set(broken.leftovers.map((m) => m.id))
+  return { ...data, meals: data.meals.filter((m) => !gone.has(m.id)) }
+}
+
 /** Cook a full batch now (not from the plan): ingredients leave the pantry, a leftovers item arrives. */
 export function cookBatch(data: AppData, recipeId: string, newId: () => string, today: string): AppData {
   const recipe = data.recipes.find((r) => r.id === recipeId)

@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { AppData, Item, Meal, MealType, Recipe } from './lib/types'
-import { DEFAULT_SHELF_LIFE, consumePastMeals, cookBatch, eatMeal, recipeType, round, toggleSkipped } from './lib/planner'
+import {
+  DEFAULT_SHELF_LIFE, consumePastMeals, cookBatch, dropLeftovers, eatMeal, recipeType, remakeBatch, round, skipMeal, toggleSkipped,
+} from './lib/planner'
 import { addDays, defaultWeekStart, todayKey } from './lib/dates'
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
@@ -28,6 +30,12 @@ interface Actions {
   /** Remove a planned meal; removing a cooking meal also removes its planned leftovers. */
   removeMeal: (id: string) => void
   toggleSkip: (id: string) => void
+  /** "Didn't eat it": planned meals are skipped (nothing used), eaten ones get their servings back. */
+  skip: (id: string) => void
+  /** A batch that wasn't made: cook it at its first leftover meal instead. */
+  remakeBatch: (batchId: string) => void
+  /** A batch that wasn't made: clear the leftover meals that depended on it. */
+  dropLeftovers: (batchId: string) => void
   eat: (id: string) => void
   buy: (itemId: string, packages: number) => void
   undoPurchase: (id: string) => void
@@ -141,6 +149,12 @@ export const useStore = create<AppData & Actions>()(
         }),
 
       toggleSkip: (id) => set((s) => toggleSkipped(s, id)),
+
+      skip: (id) => set((s) => skipMeal(s, id)),
+
+      remakeBatch: (batchId) => set((s) => remakeBatch(s, batchId, newId(), todayKey())),
+
+      dropLeftovers: (batchId) => set((s) => dropLeftovers(s, batchId, todayKey())),
 
       eat: (id) => set((s) => eatMeal(s, id)),
 
