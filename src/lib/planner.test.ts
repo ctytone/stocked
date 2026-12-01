@@ -128,3 +128,24 @@ describe('eating a meal now', () => {
     expect(eatMeal(data, m.id).items.find((i) => i.id === 'beef')?.stock).toBe(3)
   })
 })
+
+describe('pantry kinds', () => {
+  const sauce = { id: 'sauce', name: 'Buffalo sauce', kind: 'staple' as const, location: 'fridge' as const, servingsPerPackage: 1, stock: 0 }
+  const wings = { id: 'wings', name: 'Wings', makes: 1, ingredients: [{ itemId: 'beef', servings: 1 }, { itemId: 'sauce', servings: 1 }] }
+
+  it('staples in a recipe are not counted and never go on the list as a shortfall', () => {
+    const m = meal(week[0], 'dinner', 'recipe', 'wings')
+    const data = { ...base([m], { beef: 4 }), items: [...base([], { beef: 4 }).items, sauce], recipes: [wings] }
+    expect(allocate(data, '2026-11-15', '2026-11-22').covered[m.id]).toBe(true)
+    expect(shoppingList(data, '2026-11-15', '2026-11-22')).toHaveLength(0)
+    const eaten = eatMeal(data, m.id)
+    expect(eaten.items.find((i) => i.id === 'sauce')?.stock).toBe(0)
+    expect(eaten.items.find((i) => i.id === 'beef')?.stock).toBe(3)
+  })
+
+  it('staples and household are only "low" when marked by hand', () => {
+    expect(stockLevel(sauce)).toBe('ok')
+    expect(stockLevel({ ...sauce, low: true })).toBe('low')
+    expect(stockLevel({ ...sauce, kind: 'household', low: true })).toBe('low')
+  })
+})

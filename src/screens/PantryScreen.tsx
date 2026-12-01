@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { Item } from '../lib/types'
 import { LOCATIONS } from '../lib/types'
-import { allocate, fmt, rawUse, stockLevel } from '../lib/planner'
+import { allocate, fmt, isCounted, kindOf, rawUse, stockLevel } from '../lib/planner'
 import { shoppingEnd, todayKey } from '../lib/dates'
 import { Sheet } from '../components/Sheet'
 import { ItemForm } from '../components/ItemForm'
@@ -18,7 +18,7 @@ export function PantryScreen() {
   const recipes = useStore((s) => s.recipes)
   const meals = useStore((s) => s.meals)
   const purchases = useStore((s) => s.purchases)
-  const { saveItem, deleteItem, adjustStock } = useStore.getState()
+  const { saveItem, deleteItem, adjustStock, toggleLow } = useStore.getState()
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
   const [cooking, setCooking] = useState(false)
   const [quick, setQuick] = useState(() => useUi.getState().intent === 'quick-add')
@@ -62,7 +62,7 @@ export function PantryScreen() {
       )}
 
       {LOCATIONS.map((loc) => {
-        const group = items.filter((i) => i.location === loc).sort((a, b) => a.name.localeCompare(b.name))
+        const group = items.filter((i) => isCounted(i) && i.location === loc).sort((a, b) => a.name.localeCompare(b.name))
         if (group.length === 0) return null
         return (
           <section key={loc}>
@@ -92,6 +92,36 @@ export function PantryScreen() {
                   </div>
                 )
               })}
+            </div>
+          </section>
+        )
+      })}
+
+      {(['staple', 'household'] as const).map((kind) => {
+        const group = items.filter((i) => kindOf(i) === kind).sort((a, b) => a.name.localeCompare(b.name))
+        if (group.length === 0) return null
+        return (
+          <section key={kind}>
+            <h2 className="section-label">{kind === 'staple' ? 'Staples' : 'Household'}</h2>
+            <div className="surface list">
+              {group.map((it) => (
+                <div key={it.id} className="pantry-row">
+                  <button className="pantry-main" onClick={() => setEditing(it)}>
+                    <span className="pantry-name">{it.name}</span>
+                    <span className={`pantry-meta ${it.low ? 'low' : 'ok'}`}>
+                      {it.low ? 'Running low · on your shopping list' : 'Stocked'}
+                    </span>
+                  </button>
+                  <button
+                    className={`btn small low-toggle${it.low ? ' on' : ''}`}
+                    aria-pressed={!!it.low}
+                    aria-label={`${it.name} is running low`}
+                    onClick={() => toggleLow(it.id)}
+                  >
+                    {it.low ? 'Low' : 'Mark low'}
+                  </button>
+                </div>
+              ))}
             </div>
           </section>
         )
@@ -151,7 +181,7 @@ function QuickAddSheet({ onClose }: { onClose: () => void }) {
           className="btn primary"
           disabled={picked.size === 0}
           onClick={() => {
-            for (const c of choices) if (picked.has(c.name)) saveItem({ ...c, stock: c.servingsPerPackage })
+            for (const c of choices) if (picked.has(c.name)) saveItem({ ...c, stock: c.kind ? 0 : c.servingsPerPackage })
             onClose()
           }}
         >

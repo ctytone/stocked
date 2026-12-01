@@ -213,7 +213,7 @@ function EditSheet({ draft: initial, onClose }: { draft: Draft; onClose: () => v
     setD((x) => ({ ...x, rows: x.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) }))
   const makes = Number(d.makes)
   const valid = d.name.trim() !== '' && makes > 0
-  const rawItems = items.filter((i) => !i.batchOf).sort((a, b) => a.name.localeCompare(b.name))
+  const rawItems = items.filter((i) => !i.batchOf && i.kind !== 'household').sort((a, b) => a.name.localeCompare(b.name))
   const creating = d.rows.filter((r) => r.itemId === NEW && r.newName.trim())
 
   const save = () => {

@@ -394,3 +394,7 @@ input:disabled { opacity: 0.55; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .btn:hover, .slot:hover, .icon-btn:hover { transform: none !important; }
 }
+
+/* Staples / household: hand-set "low" */
+.low-toggle { color: var(--soft-muted); }
+.low-toggle.on { background: var(--orange-tint); color: var(--soft-orange-text); box-shadow: var(--inset-sm); }

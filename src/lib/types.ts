@@ -3,10 +3,20 @@ export type MealType = 'breakfast' | 'lunch' | 'dinner'
 export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner']
 export const LOCATIONS: Location[] = ['fridge', 'freezer', 'pantry']
 
+/**
+ * food: counted in servings from the package label.
+ * staple: sauces, spices, oil — not counted, marked "low" by hand.
+ * household: paper towels, soap — not food, marked "low" by hand.
+ */
+export type ItemKind = 'food' | 'staple' | 'household'
+export const ITEM_KINDS: ItemKind[] = ['food', 'staple', 'household']
+
 /** Something you buy and keep: a tub of yogurt, a bag of potatoes, or a cooked batch. */
 export interface Item {
   id: string
   name: string
+  /** Missing = food (older saves). */
+  kind?: ItemKind
   location: Location
   servingsPerPackage: number
   /** Servings you have right now. */
@@ -15,6 +25,8 @@ export interface Item {
   batchOf?: string
   /** Created automatically (e.g. from a recipe import) with a guessed package size — worth a quick check. */
   needsReview?: boolean
+  /** Staples and household items: marked "low" by hand, which puts them on the shopping list. */
+  low?: boolean
 }
 
 export interface Ingredient {
@@ -65,3 +77,5 @@ export interface AppData {
   meals: Meal[]
   purchases: Purchase[]
 }
+
+export const KIND_LABEL: Record<ItemKind, string> = { food: 'Food', staple: 'Staple', household: 'Household' }

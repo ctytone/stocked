@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { AppData, Meal, MealType } from '../lib/types'
 import { MEAL_TYPES } from '../lib/types'
-import { allocate, batchItemFor, fmt } from '../lib/planner'
+import { allocate, batchItemFor, fmt, isCounted } from '../lib/planner'
 import { addDays, defaultWeekStart, label, todayKey, weekDays } from '../lib/dates'
 import { ingredientName } from '../lib/ingredients'
 import { useUi } from '../ui'
@@ -260,13 +260,15 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
           <ul className="well compare">
             {recipe.ingredients.map((g, i) => {
               const it = g.itemId ? items.find((x) => x.id === g.itemId) : undefined
-              return it ? (
+              return it && isCounted(it) ? (
                 <CompareRow key={i} name={it.name} detail={g.text} need={g.servings / makes} have={it.stock} dim={useBatch} />
               ) : (
                 <li key={i} className="cmp untracked">
                   <span className="cmp-mark" aria-hidden="true">·</span>
-                  <span className="cmp-main"><span>{g.text ? ingredientName(g.text) : 'Ingredient'}</span>{g.text && <span className="muted">{g.text}</span>}</span>
-                  <span className="muted cmp-num">not tracked</span>
+                  <span className="cmp-main"><span>{it?.name ?? (g.text ? ingredientName(g.text) : 'Ingredient')}</span>{g.text && <span className="muted">{g.text}</span>}</span>
+                  {it?.low
+                    ? <span className="cmp-num stat--warn">staple · low</span>
+                    : <span className="muted cmp-num">{it ? 'staple' : 'not tracked'}</span>}
                 </li>
               )
             })}
@@ -345,7 +347,7 @@ function SlotSheet({ date, meal, weekDates, onClose }: { date: string; meal: Mea
 
   const q = query.trim().toLowerCase()
   const recipeOpts = recipes.filter((r) => r.name.toLowerCase().includes(q))
-  const itemOpts = items.filter((i) => !i.batchOf && i.name.toLowerCase().includes(q))
+  const itemOpts = items.filter((i) => !i.batchOf && isCounted(i) && i.name.toLowerCase().includes(q))
   const futureDays = weekDates.filter((d) => d >= today)
 
   const toggleDay = (d: string) =>
@@ -363,6 +365,7 @@ function SlotSheet({ date, meal, weekDates, onClose }: { date: string; meal: Mea
           <p className="muted">New pantry item. You can plan it right away and it'll go on your shopping list.</p>
           <ItemForm
             initial={{ name: query, stock: 0 }}
+            kinds={['food']}
             submitLabel="Add & choose"
             onCancel={() => setCreating(false)}
             onSubmit={(draft) => {

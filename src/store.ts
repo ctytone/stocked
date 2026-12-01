@@ -18,6 +18,8 @@ interface Actions {
   saveItem: (item: Omit<Item, 'id'> & { id?: string }) => string
   deleteItem: (id: string) => void
   adjustStock: (id: string, delta: number) => void
+  /** Staples and household: flip the hand-set "low" flag. */
+  toggleLow: (id: string) => void
   saveRecipe: (recipe: Omit<Recipe, 'id'> & { id?: string }) => string
   deleteRecipe: (id: string) => void
   planMeal: (dates: string[], meal: MealType, kind: Meal['kind'], refId: string) => void
@@ -70,6 +72,8 @@ export const useStore = create<AppData & Actions>()(
       adjustStock: (id, delta) =>
         set((s) => ({ items: s.items.map((i) => (i.id === id ? { ...i, stock: round(Math.max(0, i.stock + delta)) } : i)) })),
 
+      toggleLow: (id) => set((s) => ({ items: s.items.map((i) => (i.id === id ? { ...i, low: !i.low } : i)) })),
+
       saveRecipe: (recipe) => {
         const id = recipe.id ?? newId()
         set((s) => ({
@@ -104,7 +108,7 @@ export const useStore = create<AppData & Actions>()(
           const item = s.items.find((i) => i.id === itemId)
           if (!item) return {}
           return {
-            items: s.items.map((i) => (i.id === itemId ? { ...i, stock: round(i.stock + packages * i.servingsPerPackage) } : i)),
+            items: s.items.map((i) => (i.id === itemId ? { ...i, stock: round(i.stock + packages * i.servingsPerPackage), low: undefined } : i)),
             purchases: [...s.purchases, { id: newId(), itemId, packages, date: todayKey() }].slice(-200),
           }
         }),

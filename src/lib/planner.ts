@@ -1,4 +1,4 @@
-import type { AppData, Item, Meal, MealType, Recipe } from './types'
+import type { AppData, Item, ItemKind, Meal, MealType, Recipe } from './types'
 import { MEAL_TYPES } from './types'
 
 const EPS = 1e-9
@@ -6,6 +6,16 @@ const mealOrder = (m: MealType) => MEAL_TYPES.indexOf(m)
 
 export function sortMeals(meals: Meal[]): Meal[] {
   return [...meals].sort((a, b) => a.date.localeCompare(b.date) || mealOrder(a.meal) - mealOrder(b.meal))
+}
+
+/** Older saves have no kind: they're food. */
+export function kindOf(item: Pick<Item, 'kind'>): ItemKind {
+  return item.kind ?? 'food'
+}
+
+/** Only food is counted in servings; staples and household items are marked low by hand. */
+export function isCounted(item: Pick<Item, 'kind'>): boolean {
+  return kindOf(item) === 'food'
 }
 
 export function batchItemFor(items: Item[], recipeId: string): Item | undefined {
@@ -28,6 +38,15 @@ export function rawUse(recipe: Recipe): Record<string, number> {
  * A recipe with a cooked batch on hand uses 1 batch serving; otherwise raw ingredients.
  */
 export function mealUse(meal: Meal, data: AppData, running: Record<string, number>): Record<string, number> {
+  const use = rawMealUse(meal, data, running)
+  for (const id of Object.keys(use)) {
+    const it = data.items.find((i) => i.id === id)
+    if (it && !isCounted(it)) delete use[id]
+  }
+  return use
+}
+
+function rawMealUse(meal: Meal, data: AppData, running: Record<string, number>): Record<string, number> {
   if (meal.kind === 'item') return { [meal.refId]: 1 }
   const recipe = data.recipes.find((r) => r.id === meal.refId)
   if (!recipe) return {}
@@ -157,7 +176,7 @@ export function cookBatch(data: AppData, recipeId: string, newId: () => string):
   const items = data.items.map((it) => ({ ...it }))
   for (const ing of recipe.ingredients) {
     const it = ing.itemId ? items.find((i) => i.id === ing.itemId) : undefined
-    if (it) it.stock = round(Math.max(0, it.stock - ing.servings))
+    if (it && isCounted(it)) it.stock = round(Math.max(0, it.stock - ing.servings))
   }
   const batch = items.find((i) => i.batchOf === recipe.id)
   if (batch) {
@@ -178,8 +197,9 @@ export function cookBatch(data: AppData, recipeId: string, newId: () => string):
 
 export type StockLevel = 'ok' | 'low' | 'out'
 
-/** Yellow under half a package, red when out. */
+/** Food: yellow under half a package, red when out. Staples and household: "low" only when marked by hand. */
 export function stockLevel(item: Item): StockLevel {
+  if (!isCounted(item)) return item.low ? 'low' : 'ok'
   if (item.stock <= EPS) return 'out'
   if (item.stock < item.servingsPerPackage / 2 - EPS) return 'low'
   return 'ok'

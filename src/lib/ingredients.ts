@@ -1,4 +1,4 @@
-import type { Item, Location } from './types'
+import type { Item, ItemKind, Location } from './types'
 
 const UNITS = [
   'cups?', 'c', 'tablespoons?', 'tbsps?', 'tbs', 'tb', 'teaspoons?', 'tsps?', 'ounces?', 'oz', 'pounds?', 'lbs?',
@@ -60,7 +60,7 @@ export function guessItem(line: string, items: Item[]): string {
   let best = ''
   let bestScore = 0
   for (const it of items) {
-    if (it.batchOf) continue
+    if (it.batchOf || it.kind === 'household') continue
     const words = it.name.toLowerCase().replace(/\(.*?\)/g, '').split(/\W+/).filter((w) => w.length > 2)
     const score = words.filter((w) => text.includes(w)).length / (words.length || 1)
     if (score > bestScore) { bestScore = score; best = it.id }
@@ -69,7 +69,7 @@ export function guessItem(line: string, items: Item[]): string {
 }
 
 /** Common things people keep at home, for the quick-add sheet. */
-export const COMMON_ITEMS: { name: string; location: Location; servingsPerPackage: number }[] = [
+export const COMMON_ITEMS: { name: string; location: Location; servingsPerPackage: number; kind?: ItemKind }[] = [
   { name: 'Eggs (dozen)', location: 'fridge', servingsPerPackage: 6 },
   { name: 'Milk (gallon)', location: 'fridge', servingsPerPackage: 16 },
   { name: 'Greek yogurt (tub)', location: 'fridge', servingsPerPackage: 8 },
@@ -89,4 +89,15 @@ export const COMMON_ITEMS: { name: string; location: Location; servingsPerPackag
   { name: 'Bananas (bunch)', location: 'pantry', servingsPerPackage: 6 },
   { name: 'Frozen vegetables', location: 'freezer', servingsPerPackage: 4 },
   { name: 'Frozen pizza', location: 'freezer', servingsPerPackage: 3 },
+  // Staples: not counted, just marked low by hand.
+  { name: 'Olive oil', location: 'pantry', servingsPerPackage: 1, kind: 'staple' },
+  { name: 'Salt & pepper', location: 'pantry', servingsPerPackage: 1, kind: 'staple' },
+  { name: 'Hot sauce', location: 'fridge', servingsPerPackage: 1, kind: 'staple' },
+  { name: 'Ketchup', location: 'fridge', servingsPerPackage: 1, kind: 'staple' },
+  { name: 'Ranch', location: 'fridge', servingsPerPackage: 1, kind: 'staple' },
+  // Household: own section, marked low by hand.
+  { name: 'Paper towels', location: 'pantry', servingsPerPackage: 1, kind: 'household' },
+  { name: 'Dish soap', location: 'pantry', servingsPerPackage: 1, kind: 'household' },
+  { name: 'Trash bags', location: 'pantry', servingsPerPackage: 1, kind: 'household' },
+  { name: 'Toilet paper', location: 'pantry', servingsPerPackage: 1, kind: 'household' },
 ]
