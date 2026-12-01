@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
-import type { Item, Recipe } from '../lib/types'
-import { fmt } from '../lib/planner'
+import type { Item, Recipe, RecipeType } from '../lib/types'
+import { DEFAULT_SHELF_LIFE, fmt, recipeType, shelfLife } from '../lib/planner'
 import { guessItem, guessLocation, ingredientName, isStaple } from '../lib/ingredients'
 import { useUi } from '../ui'
 import { Sheet } from '../components/Sheet'
@@ -24,11 +24,17 @@ interface Draft {
   id?: string
   name: string
   url?: string
+  type: RecipeType
   makes: string
+  /** Batch: days the leftovers keep */
+  shelf: string
   notes?: string
   steps: string
   rows: Row[]
 }
+
+/** Defaults for a recipe started from a pasted list or typed in. */
+const blank = { type: 'serving' as RecipeType, makes: '1', shelf: String(DEFAULT_SHELF_LIFE) }
 
 let rowKey = 0
 const newRow = (r: Partial<Row> = {}): Row => ({ key: `r${rowKey++}`, text: '', itemId: '', newName: '', servings: '1', ...r })
@@ -56,7 +62,7 @@ export function RecipesScreen() {
 
   const open = (r: Recipe) =>
     setDraft({
-      id: r.id, name: r.name, url: r.url, makes: String(r.makes), notes: r.notes,
+      id: r.id, name: r.name, url: r.url, type: recipeType(r), makes: String(r.makes), shelf: String(shelfLife(r)), notes: r.notes,
       steps: (r.steps ?? []).join('\n'),
       rows: r.ingredients.map((g) => newRow({ text: g.text ?? '', itemId: g.itemId ?? '', servings: String(g.servings) })),
     })
@@ -86,7 +92,7 @@ export function RecipesScreen() {
             <button key={r.id} className="recipe-row" onClick={() => open(r)}>
               <span className="shop-name">{r.name}</span>
               <span className="muted">
-                Makes {fmt(r.makes)} ·{' '}
+                {recipeType(r) === 'batch' ? `Batch · feeds ${fmt(r.makes)} · keeps ${shelfLife(r)} days` : 'Serving'} ·{' '}
                 {r.ingredients
                   .map((g) => items.find((i) => i.id === g.itemId)?.name ?? (g.text ? ingredientName(g.text) : ''))
                   .filter(Boolean)
@@ -125,7 +131,7 @@ function AddSheet({ onClose, onReady }: { onClose: () => void; onReady: (d: Draf
     onReady({
       name: '',
       url: url.trim() || undefined,
-      makes: '1',
+      ...blank,
       steps: '',
       rows: lines.length ? rowsFrom(lines, items, 1) : [newRow()],
     })
@@ -165,7 +171,10 @@ function AddSheet({ onClose, onReady }: { onClose: () => void; onReady: (d: Draf
       onReady({
         name: data.name ?? '',
         url: url.trim(),
+        // A recipe from a site that serves several is cooked as a batch.
+        type: makes > 1 ? 'batch' : 'serving',
         makes: String(makes),
+        shelf: String(DEFAULT_SHELF_LIFE),
         steps: ((data.steps ?? []) as string[]).join('\n'),
         rows: rowsFrom(data.ingredients as string[], items, makes),
       })
@@ -197,7 +206,7 @@ function AddSheet({ onClose, onReady }: { onClose: () => void; onReady: (d: Draf
       </form>
       <div className="or"><span>or</span></div>
       <button className="btn ghost full" onClick={() => setPasting(true)}>Paste the ingredient list</button>
-      <button className="btn ghost full" onClick={() => onReady({ name: '', makes: '1', steps: '', rows: [newRow()] })}>
+      <button className="btn ghost full" onClick={() => onReady({ name: '', ...blank, steps: '', rows: [newRow()] })}>
         Type it in
       </button>
     </Sheet>
@@ -211,8 +220,10 @@ function EditSheet({ draft: initial, onClose }: { draft: Draft; onClose: () => v
 
   const setRow = (key: string, patch: Partial<Row>) =>
     setD((x) => ({ ...x, rows: x.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) }))
-  const makes = Number(d.makes)
-  const valid = d.name.trim() !== '' && makes > 0
+  const batch = d.type === 'batch'
+  const makes = batch ? Number(d.makes) : 1
+  const shelf = Number(d.shelf)
+  const valid = d.name.trim() !== '' && makes > 0 && (!batch || shelf > 0)
   const rawItems = items.filter((i) => !i.batchOf && i.kind !== 'household').sort((a, b) => a.name.localeCompare(b.name))
   const creating = d.rows.filter((r) => r.itemId === NEW && r.newName.trim())
 
@@ -237,7 +248,9 @@ function EditSheet({ draft: initial, onClose }: { draft: Draft; onClose: () => v
       name: d.name.trim(),
       url: d.url,
       notes: d.notes?.trim() || undefined,
+      type: d.type,
       makes,
+      shelfLifeDays: batch ? shelf : undefined,
       steps: d.steps.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
       ingredients: d.rows
         .map((r) => ({ itemId: idFor(r), servings: Number(r.servings) > 0 ? Number(r.servings) : 1, text: r.text.trim() || undefined }))
@@ -253,10 +266,37 @@ function EditSheet({ draft: initial, onClose }: { draft: Draft; onClose: () => v
           Name
           <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Buffalo chicken dip" />
         </label>
-        <label>
-          Makes how many meals?
-          <input inputMode="decimal" value={d.makes} onChange={(e) => setD({ ...d, makes: e.target.value })} />
-        </label>
+        <div className="seg" role="radiogroup" aria-label="Recipe type">
+          {(['serving', 'batch'] as const).map((t) => (
+            <button
+              type="button"
+              key={t}
+              role="radio"
+              aria-checked={d.type === t}
+              className={d.type === t ? 'on' : ''}
+              onClick={() => setD({ ...d, type: t, makes: t === 'batch' && Number(d.makes) < 2 ? '4' : d.makes })}
+            >
+              {t === 'serving' ? 'Serving' : 'Batch'}
+            </button>
+          ))}
+        </div>
+        <p className="hint">
+          {batch
+            ? 'Cook it once: it uses up its ingredients and makes leftovers. When you plan it, you pick the days the leftovers go on.'
+            : 'Each time you plan it, it takes one serving of each ingredient. The rest stays in the pantry for any time.'}
+        </p>
+        {batch && (
+          <div className="row2">
+            <label>
+              Feeds how many meals?
+              <input inputMode="numeric" value={d.makes} onChange={(e) => setD({ ...d, makes: e.target.value })} />
+            </label>
+            <label>
+              Leftovers keep (days)
+              <input inputMode="numeric" value={d.shelf} onChange={(e) => setD({ ...d, shelf: e.target.value })} />
+            </label>
+          </div>
+        )}
         {d.url && (
           <a className="link" href={d.url} target="_blank" rel="noreferrer">
             Open original recipe <Icon name="link" size={16} />
@@ -265,7 +305,8 @@ function EditSheet({ draft: initial, onClose }: { draft: Draft; onClose: () => v
 
         <p className="group-label">Ingredients</p>
         <p className="hint">
-          Tracked ingredients come out of your pantry when you eat this. The number is servings for the whole recipe.
+          Tracked ingredients come out of your pantry when you eat this. The number is servings
+          {batch ? ' the whole batch uses' : ' per meal'}.
           Staples like salt and oil start as “Not tracked”.
         </p>
         {creating.length > 0 && (
@@ -303,7 +344,7 @@ function EditSheet({ draft: initial, onClose }: { draft: Draft; onClose: () => v
               <input
                 className="num"
                 inputMode="decimal"
-                aria-label="Servings for the whole recipe"
+                aria-label={batch ? 'Servings the whole batch uses' : 'Servings per meal'}
                 value={r.servings}
                 onChange={(e) => setRow(r.key, { servings: e.target.value })}
                 disabled={!r.itemId}

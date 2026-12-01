@@ -398,3 +398,16 @@ input:disabled { opacity: 0.55; }
 /* Staples / household: hand-set "low" */
 .low-toggle { color: var(--soft-muted); }
 .low-toggle.on { background: var(--orange-tint); color: var(--soft-orange-text); box-shadow: var(--inset-sm); }
+
+/* Leftover picker: days across, meals down */
+.lo-grid { display: grid; grid-template-columns: auto repeat(var(--cols), minmax(36px, 1fr)); gap: 6px; align-items: center; margin: 8px 0; }
+.lo-day { text-align: center; font-size: 0.8rem; font-weight: 650; color: var(--soft-muted); }
+.lo-meal { font-size: 0.8rem; color: var(--soft-muted); padding-right: 4px; }
+.lo-cell {
+  min-height: 40px; border-radius: 10px; border: 1px solid var(--soft-line); background: var(--soft-bg);
+  box-shadow: var(--raised-xs); color: var(--soft-muted); display: grid; place-items: center;
+}
+.lo-cell.on { background: var(--soft-blue); color: #fff; border-color: var(--soft-blue); }
+.lo-cell.busy { color: var(--soft-orange-text); }
+.lo-cell:disabled { opacity: 0.4; }
+.chip.danger { background: #fde2e2; color: var(--soft-red-text); }

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { Item } from '../lib/types'
 import { LOCATIONS } from '../lib/types'
-import { allocate, fmt, isCounted, kindOf, rawUse, stockLevel } from '../lib/planner'
-import { shoppingEnd, todayKey } from '../lib/dates'
+import { allocate, batchUse, fmt, isCounted, isExpired, kindOf, recipeType, shelfLife, stockLevel } from '../lib/planner'
+import { label, shoppingEnd, todayKey } from '../lib/dates'
 import { Sheet } from '../components/Sheet'
 import { ItemForm } from '../components/ItemForm'
 import { DeleteButton } from '../components/DeleteButton'
@@ -42,7 +42,7 @@ export function PantryScreen() {
       <div className="toolbar">
         <button className="btn primary" onClick={() => setEditing('new')}>+ Add item</button>
         <button className="btn ghost" onClick={() => setQuick(true)}>Quick add</button>
-        <button className="btn ghost" onClick={() => setCooking(true)} disabled={recipes.length === 0}>Cook a batch</button>
+        <button className="btn ghost" onClick={() => setCooking(true)} disabled={!recipes.some((r) => recipeType(r) === 'batch')}>Cook a batch</button>
       </div>
 
       {items.length === 0 && (
@@ -78,6 +78,9 @@ export function PantryScreen() {
                       <span className="pantry-name">
                         {it.name}
                         {it.needsReview && <span className="chip warn">Check size</span>}
+                        {it.useBy && (isExpired(it, today)
+                          ? <span className="chip danger">Past use-by</span>
+                          : <span className="chip info">Use by {label(it.useBy, { weekday: 'short' })}</span>)}
                       </span>
                       <span className={`meter ${level}`} style={{ '--value': `${pct}%` } as React.CSSProperties} />
                       <span className={`pantry-meta ${level}`}>
@@ -202,20 +205,20 @@ function CookSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Cook a batch" onClose={onClose}>
       <p className="muted">
-        Cooking a whole recipe at once (like a pound of ground beef) moves its ingredients out of the pantry and adds the
-        cooked food to your fridge. Planned meals of that recipe use it first.
+        Cooked a batch recipe without planning it? This moves its ingredients out of the pantry and adds the
+        leftovers to your fridge, with a use-by date. You can plan them into any meal.
       </p>
       <div className="options">
-        {recipes.map((r) => (
+        {recipes.filter((r) => recipeType(r) === 'batch').map((r) => (
           <button key={r.id} className={`option ${r.id === recipeId ? 'on' : ''}`} onClick={() => setRecipeId(r.id)}>
-            {r.name} <span className="muted">· makes {fmt(r.makes)}</span>
+            {r.name} <span className="muted">· feeds {fmt(r.makes)}</span>
           </button>
         ))}
       </div>
       {recipe && (
         <div className="well">
           <p className="group-label">Uses</p>
-          {Object.entries(rawUse({ ...recipe, makes: 1 })).map(([id, n]) => {
+          {Object.entries(batchUse(recipe)).map(([id, n]) => {
             const it = items.find((i) => i.id === id)
             const short = it && it.stock < n
             return (
@@ -225,7 +228,7 @@ function CookSheet({ onClose }: { onClose: () => void }) {
             )
           })}
           <p className="group-label">Adds</p>
-          <p>{fmt(recipe.makes)} servings of Cooked: {recipe.name}</p>
+          <p>{fmt(recipe.makes)} servings of Leftovers: {recipe.name}, keeps {shelfLife(recipe)} days</p>
         </div>
       )}
       <div className="actions">

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { AppData, Meal, MealType } from '../lib/types'
 import { MEAL_TYPES } from '../lib/types'
-import { allocate, batchItemFor, fmt, isCounted } from '../lib/planner'
+import {
+  allocate, batchItemFor, fmt, isCounted, isExpired, lastLeftoverDay, leftoverId, recipeType, shelfLife, sortMeals,
+} from '../lib/planner'
 import { addDays, defaultWeekStart, label, todayKey, weekDays } from '../lib/dates'
 import { ingredientName } from '../lib/ingredients'
 import { useUi } from '../ui'
@@ -72,6 +74,8 @@ export function WeekScreen() {
       >
         <span className="slot-label">{MEAL_LABEL[mt]}</span>
         <span className="slot-name">{m ? mealName({ items, recipes }, m) : past ? '—' : '+ Add'}</span>
+        {m?.role === 'cook' && <span className="chip info">Cook</span>}
+        {m?.role === 'leftover' && <span className="chip info">Leftovers</span>}
         {status === 'tobuy' && <span className="chip warn">To buy</span>}
         {status === 'eaten' && <span className="chip ok">Eaten</span>}
         {status === 'skipped' && <span className="chip muted-chip">Skipped</span>}
@@ -227,10 +231,22 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
   const title = `${label(meal.date, { weekday: 'long' })} · ${MEAL_LABEL[meal.meal]}`
   const recipe = meal.kind === 'recipe' ? recipes.find((r) => r.id === meal.refId) : undefined
   const item = meal.kind === 'item' ? items.find((i) => i.id === meal.refId) : undefined
-  const batch = recipe ? batchItemFor(items, recipe.id) : undefined
+  const meals = useStore((s) => s.meals)
+  const role = meal.batchId ? meal.role : undefined
+  // Leftover meal: its batch's leftovers (once cooked). Plain meal of a batch recipe: any leftovers on hand.
+  const batch = role === 'leftover'
+    ? items.find((i) => i.id === leftoverId(meal.batchId!))
+    : recipe && !role ? batchItemFor(items, recipe.id) : undefined
   const useBatch = !!batch && batch.stock >= 1 && meal.status === 'planned'
   const canEat = meal.status === 'planned' && meal.date <= today
+  const isBatchRecipe = !!recipe && recipeType(recipe) === 'batch'
   const makes = recipe && recipe.makes > 0 ? recipe.makes : 1
+  /** Servings of an ingredient this meal needs: the whole batch on cooking day, otherwise one meal's worth. */
+  const perMeal = (servings: number) => (role === 'cook' || !isBatchRecipe ? servings : servings / makes)
+  const siblings = meal.batchId ? meals.filter((m) => m.batchId === meal.batchId && m.id !== meal.id) : []
+  const cookMeal = siblings.find((m) => m.role === 'cook')
+  const leftoverMeals = sortMeals(siblings.filter((m) => m.role === 'leftover'))
+  const slotName = (m: Meal) => `${label(m.date, { weekday: 'short' })} ${MEAL_LABEL[m.meal].toLowerCase()}`
 
   return (
     <Sheet title={title} onClose={onClose}>
@@ -241,11 +257,24 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
         {meal.status === 'planned' && (covered
           ? <span className="stat--up">You have everything for this.</span>
           : <span className="stat--warn">Some of this is on your shopping list.</span>)}
-        {recipe && <> · Makes {fmt(recipe.makes)}, this meal is 1 of them</>}
       </p>
 
-      {useBatch && batch && (
-        <p className="notice">Using your cooked batch: {fmt(batch.stock)} serving{batch.stock === 1 ? '' : 's'} left.</p>
+      {recipe && role === 'cook' && (
+        <p className="notice">
+          Cooking day: uses the whole batch and feeds {fmt(makes)} meals.{' '}
+          {leftoverMeals.length > 0 ? <>Leftovers on {leftoverMeals.map(slotName).join(', ')}.</> : 'No leftover days picked.'}{' '}
+          Keeps {shelfLife(recipe)} days.
+        </p>
+      )}
+      {recipe && role === 'leftover' && (
+        <p className="notice">
+          Leftovers from {cookMeal ? slotName(cookMeal) : 'a batch'}.
+          {batch && <> {fmt(batch.stock)} serving{batch.stock === 1 ? '' : 's'} left{batch.useBy && <>, use by {label(batch.useBy)}</>}.</>}
+          {batch && isExpired(batch, meal.date) && <strong className="warn-text"> Past its use-by date by then.</strong>}
+        </p>
+      )}
+      {useBatch && batch && role !== 'leftover' && (
+        <p className="notice">Using your leftovers: {fmt(batch.stock)} serving{batch.stock === 1 ? '' : 's'} left.</p>
       )}
 
       {item && (
@@ -256,12 +285,12 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
 
       {recipe && recipe.ingredients.length > 0 && (
         <>
-          <h3 className="group-label">Ingredients for this meal</h3>
+          <h3 className="group-label">{role === 'cook' ? 'Ingredients for the whole batch' : 'Ingredients for this meal'}</h3>
           <ul className="well compare">
             {recipe.ingredients.map((g, i) => {
               const it = g.itemId ? items.find((x) => x.id === g.itemId) : undefined
               return it && isCounted(it) ? (
-                <CompareRow key={i} name={it.name} detail={g.text} need={g.servings / makes} have={it.stock} dim={useBatch} />
+                <CompareRow key={i} name={it.name} detail={g.text} need={perMeal(g.servings)} have={it.stock} dim={useBatch || role === 'leftover'} />
               ) : (
                 <li key={i} className="cmp untracked">
                   <span className="cmp-mark" aria-hidden="true">·</span>
@@ -292,7 +321,9 @@ function MealSheet({ meal, covered, onChange, onClose }: { meal: Meal; covered: 
       <div className="actions">
         {meal.status === 'planned' ? (
           <>
-            <button className="btn ghost danger" onClick={() => { removeMeal(meal.id); onClose() }}>Remove</button>
+            <button className="btn ghost danger" onClick={() => { removeMeal(meal.id); onClose() }}>
+              {role === 'cook' && leftoverMeals.some((m) => m.status === 'planned') ? 'Remove with leftovers' : 'Remove'}
+            </button>
             <button className="btn ghost" onClick={onChange}>Change</button>
             {canEat && <button className="btn primary" onClick={() => { eat(meal.id); onClose() }}>I ate it</button>}
           </>
@@ -334,20 +365,47 @@ function SlotSheet({ date, meal, weekDates, onClose }: { date: string; meal: Mea
   const items = useStore((s) => s.items)
   const recipes = useStore((s) => s.recipes)
   const meals = useStore((s) => s.meals)
-  const { planMeal, removeMeal, saveItem } = useStore.getState()
+  const { planMeal, planBatch, removeMeal, saveItem } = useStore.getState()
   const today = todayKey()
   const existing = meals.find((m) => m.date === date && m.meal === meal)
   const [choice, setChoice] = useState<{ kind: Meal['kind']; refId: string } | null>(
     existing ? { kind: existing.kind, refId: existing.refId } : null,
   )
   const [repeat, setRepeat] = useState<Set<string>>(() => new Set([date]))
+  const [leftovers, setLeftovers] = useState<Set<string>>(() => {
+    const b = existing?.role === 'cook' ? existing.batchId : undefined
+    return new Set(meals.filter((m) => b && m.batchId === b && m.role === 'leftover' && m.status === 'planned').map((m) => `${m.date}|${m.meal}`))
+  })
+  const batchRecipe = choice?.kind === 'recipe' ? recipes.find((r) => r.id === choice.refId && recipeType(r) === 'batch') : undefined
+  const maxLeftovers = batchRecipe ? Math.max(0, batchRecipe.makes - 1) : 0
+  const leftoverDays: string[] = []
+  if (batchRecipe) for (let d = addDays(date, 1); d <= lastLeftoverDay(batchRecipe, date); d = addDays(d, 1)) leftoverDays.push(d)
+  const slotKey = (d: string, mt: MealType) => `${d}|${mt}`
+
+  /** Pick a recipe; a batch recipe starts with its leftovers on the following days at the same meal. */
+  const chooseRecipe = (id: string) => {
+    setChoice({ kind: 'recipe', refId: id })
+    const r = recipes.find((x) => x.id === id)
+    if (!r || recipeType(r) !== 'batch') return
+    const keys: string[] = []
+    for (let d = addDays(date, 1); d <= lastLeftoverDay(r, date) && keys.length < r.makes - 1; d = addDays(d, 1)) keys.push(slotKey(d, meal))
+    setLeftovers(new Set(keys))
+  }
+  const toggleLeftover = (k: string) =>
+    setLeftovers((s) => {
+      const n = new Set(s)
+      if (n.has(k)) n.delete(k)
+      else if (n.size < maxLeftovers) n.add(k)
+      return n
+    })
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const title = `${label(date, { weekday: 'long' })} · ${MEAL_LABEL[meal]}`
 
   const q = query.trim().toLowerCase()
   const recipeOpts = recipes.filter((r) => r.name.toLowerCase().includes(q))
-  const itemOpts = items.filter((i) => !i.batchOf && isCounted(i) && i.name.toLowerCase().includes(q))
+  const itemOpts = items.filter((i) => isCounted(i) && (!i.batchOf || i.stock > 0) && i.name.toLowerCase().includes(q))
+  const busyAt = (d: string, mt: MealType) => meals.find((m) => m.date === d && m.meal === mt && m.status === 'planned')
   const futureDays = weekDates.filter((d) => d >= today)
 
   const toggleDay = (d: string) =>
@@ -392,9 +450,10 @@ function SlotSheet({ date, meal, weekDates, onClose }: { date: string; meal: Mea
                 key={r.id}
                 className={`option ${choice?.kind === 'recipe' && choice.refId === r.id ? 'on' : ''}`}
                 aria-pressed={choice?.kind === 'recipe' && choice.refId === r.id}
-                onClick={() => setChoice({ kind: 'recipe', refId: r.id })}
+                onClick={() => chooseRecipe(r.id)}
               >
                 {r.name}
+                {recipeType(r) === 'batch' && <span className="muted"> · batch, feeds {fmt(r.makes)}</span>}
               </button>
             ))}
             {itemOpts.length > 0 && <p className="group-label">Pantry items</p>}
@@ -414,7 +473,47 @@ function SlotSheet({ date, meal, weekDates, onClose }: { date: string; meal: Mea
             <button className="option add" onClick={() => setCreating(true)}>+ New pantry item{query ? ` “${query}”` : ''}</button>
           </div>
 
-          {futureDays.length > 1 && (
+          {batchRecipe && (
+            <>
+              <p className="group-label">Leftovers on ({leftovers.size} of {maxLeftovers})</p>
+              <p className="hint">
+                Pick where the leftovers go; they don't need to be in a row. They keep {shelfLife(batchRecipe)} days.
+                A dot means something is planned there already; leftovers replace it.
+              </p>
+              {leftoverDays.length > 0 && maxLeftovers > 0 && (
+                <div className="lo-grid" style={{ '--cols': leftoverDays.length } as React.CSSProperties}>
+                  <span />
+                  {leftoverDays.map((d) => <span key={d} className="lo-day">{label(d, { weekday: 'short' })}</span>)}
+                  {MEAL_TYPES.map((mt) => (
+                    <Fragment key={mt}>
+                      <span className="lo-meal">{MEAL_LABEL[mt]}</span>
+                      {leftoverDays.map((d) => {
+                        const k = slotKey(d, mt)
+                        const on = leftovers.has(k)
+                        const busy = busyAt(d, mt)
+                        const busyName = busy ? mealName({ items, recipes }, busy) : ''
+                        return (
+                          <button
+                            key={k}
+                            className={`lo-cell${on ? ' on' : ''}${busy && !on ? ' busy' : ''}`}
+                            aria-pressed={on}
+                            aria-label={`${label(d, { weekday: 'long' })} ${MEAL_LABEL[mt]}${busy ? `, now ${busyName}` : ''}`}
+                            title={busy ? `Now: ${busyName}` : undefined}
+                            disabled={!on && leftovers.size >= maxLeftovers}
+                            onClick={() => toggleLeftover(k)}
+                          >
+                            {on ? <Icon name="check" size={16} /> : busy ? '•' : ''}
+                          </button>
+                        )
+                      })}
+                    </Fragment>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {!batchRecipe && futureDays.length > 1 && (
             <>
               <p className="group-label">Same {MEAL_LABEL[meal].toLowerCase()} on</p>
               <div className="day-chips">
@@ -433,14 +532,22 @@ function SlotSheet({ date, meal, weekDates, onClose }: { date: string; meal: Mea
             )}
             <button
               className="btn primary"
-              disabled={!choice || repeat.size === 0}
+              disabled={!choice || (!batchRecipe && repeat.size === 0)}
               onClick={() => {
                 if (!choice) return
-                planMeal([...repeat], meal, choice.kind, choice.refId)
+                if (batchRecipe) {
+                  const slots = [...leftovers].map((k) => {
+                    const [d, mt] = k.split('|')
+                    return { date: d, meal: mt as MealType }
+                  })
+                  planBatch(date, meal, batchRecipe.id, slots)
+                } else planMeal([...repeat], meal, choice.kind, choice.refId)
                 onClose()
               }}
             >
-              Save{repeat.size > 1 ? ` to ${repeat.size} days` : ''}
+              {batchRecipe
+                ? `Save with ${leftovers.size} leftover meal${leftovers.size === 1 ? '' : 's'}`
+                : `Save${repeat.size > 1 ? ` to ${repeat.size} days` : ''}`}
             </button>
           </div>
         </>

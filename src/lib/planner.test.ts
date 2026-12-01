@@ -92,7 +92,7 @@ describe('batch cooking', () => {
   it('cooking taco meat turns 4 beef servings into 4 cooked servings, which meals use first', () => {
     let k = 0
     const meals = week.slice(0, 2).map((d) => meal(d, 'dinner', 'recipe', 'taco'))
-    let data = cookBatch(base(meals, { beef: 4 }), 'taco', () => `batch${k++}`)
+    let data = cookBatch(base(meals, { beef: 4 }), 'taco', () => `batch${k++}`, '2026-11-15')
     const batch = data.items.find((i) => i.batchOf === 'taco')!
     expect(batch.stock).toBe(4)
     expect(data.items.find((i) => i.id === 'beef')!.stock).toBe(0)
@@ -147,5 +147,53 @@ describe('pantry kinds', () => {
     expect(stockLevel(sauce)).toBe('ok')
     expect(stockLevel({ ...sauce, low: true })).toBe('low')
     expect(stockLevel({ ...sauce, kind: 'household', low: true })).toBe('low')
+  })
+})
+
+describe('serving vs. batch recipes', () => {
+  const rolls = { id: 'rolls', name: 'Hawaiian rolls', location: 'pantry' as const, servingsPerPackage: 16, stock: 16 }
+  const chicken = { id: 'chick', name: 'Rotisserie chicken', location: 'fridge' as const, servingsPerPackage: 4, stock: 4 }
+  const sliders = {
+    id: 'sliders', name: 'Buffalo chicken sliders', type: 'batch' as const, makes: 4, shelfLifeDays: 4,
+    ingredients: [{ itemId: 'rolls', servings: 16 }, { itemId: 'chick', servings: 4 }],
+  }
+  const pasta = { id: 'pasta', name: 'Pasta', location: 'pantry' as const, servingsPerPackage: 4, stock: 4 }
+  const pastaBowl = { id: 'pb', name: 'Pasta bowl', type: 'serving' as const, makes: 1, ingredients: [{ itemId: 'pasta', servings: 1 }] }
+  const data = (meals: Meal[]): AppData => ({ items: [rolls, chicken, pasta], recipes: [sliders, pastaBowl], meals, purchases: [] })
+  const cook = { ...meal(week[0], 'dinner', 'recipe', 'sliders'), batchId: 'b1', role: 'cook' as const }
+  const wed = { ...meal(week[2], 'lunch', 'recipe', 'sliders'), batchId: 'b1', role: 'leftover' as const }
+  const fri = { ...meal(week[4], 'dinner', 'recipe', 'sliders'), batchId: 'b1', role: 'leftover' as const }
+
+  it('a serving recipe takes one serving each time; the rest stays', () => {
+    const m = meal(week[0], 'dinner', 'recipe', 'pb')
+    expect(eatMeal(data([m]), m.id).items.find((i) => i.id === 'pasta')?.stock).toBe(3)
+  })
+
+  it('cooking a batch uses up its ingredients and leftovers cover the picked days', () => {
+    const d = data([cook, wed, fri])
+    const { covered } = allocate(d, '2026-11-15', '2026-11-22')
+    expect([covered[cook.id], covered[wed.id], covered[fri.id]]).toEqual([true, true, true])
+    const after = consumePastMeals(d, '2026-11-19') // Mon cooked, Wed eaten
+    expect(after.items.find((i) => i.id === 'rolls')?.stock).toBe(0)
+    expect(after.items.find((i) => i.id === 'chick')?.stock).toBe(0)
+    const lo = after.items.find((i) => i.batchId === 'b1')!
+    expect(lo).toMatchObject({ stock: 2, useBy: '2026-11-20', batchOf: 'sliders' })
+  })
+
+  it('without the ingredients, the cook day and its leftovers are all "to buy"', () => {
+    const d = { ...data([cook, wed]), items: [{ ...rolls, stock: 0 }, chicken, pasta] }
+    const { covered } = allocate(d, '2026-11-15', '2026-11-22')
+    expect([covered[cook.id], covered[wed.id]]).toEqual([false, false])
+    expect(shoppingList(d, '2026-11-15', '2026-11-22')).toEqual([expect.objectContaining({ item: expect.objectContaining({ id: 'rolls' }), packages: 1 })])
+  })
+
+  it('"didn\'t eat it" on a cooked batch puts the ingredients back and removes the leftovers', () => {
+    let d = consumePastMeals(data([cook, wed]), '2026-11-17')
+    d = toggleSkipped(d, cook.id)
+    expect(d.items.find((i) => i.batchId === 'b1')).toBeUndefined()
+    expect(d.items.find((i) => i.id === 'rolls')?.stock).toBe(16)
+    // The leftovers never existed, so Wednesday's leftover meal can't be eaten.
+    d = consumePastMeals(d, '2026-11-19')
+    expect(d.meals.find((m) => m.id === wed.id)?.status).toBe('skipped')
   })
 })

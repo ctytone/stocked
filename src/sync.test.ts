@@ -59,3 +59,12 @@ describe('cloud sync', () => {
     expect(useStore.getState().items).toHaveLength(0)
   })
 })
+
+describe('upgrading older saves', () => {
+  it('recipes that make several meals become batch recipes with a default shelf life', async () => {
+    const { normalize } = await import('./store')
+    const d = normalize({ recipes: [{ id: 'a', name: 'A', makes: 4, ingredients: [] }, { id: 'b', name: 'B', makes: 1, ingredients: [] }] })
+    expect(d.recipes[0]).toMatchObject({ type: 'batch', shelfLifeDays: 4 })
+    expect(d.recipes[1]).toMatchObject({ type: 'serving' })
+  })
+})

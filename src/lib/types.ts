@@ -21,8 +21,12 @@ export interface Item {
   servingsPerPackage: number
   /** Servings you have right now. */
   stock: number
-  /** Set when this item is a cooked batch of a recipe. */
+  /** Set when this item is a cooked batch (leftovers) of a recipe. */
   batchOf?: string
+  /** Leftovers: the planned batch that made them. */
+  batchId?: string
+  /** Leftovers: last safe day to eat them (YYYY-MM-DD). */
+  useBy?: string
   /** Created automatically (e.g. from a recipe import) with a guessed package size — worth a quick check. */
   needsReview?: boolean
   /** Staples and household items: marked "low" by hand, which puts them on the shopping list. */
@@ -32,18 +36,28 @@ export interface Item {
 export interface Ingredient {
   /** Pantry item this ingredient comes out of. Missing = not tracked (salt, oil…). */
   itemId?: string
-  /** Servings of the item the whole recipe uses. */
+  /** Serving recipe: servings per meal. Batch recipe: servings the whole batch uses. */
   servings: number
   /** The line as written in the recipe, e.g. "1 lb ground beef". */
   text?: string
 }
 
+/**
+ * serving: each planned meal takes its ingredient servings from the pantry; the rest stays, no rush.
+ * batch: cooking uses up the ingredients and makes a leftovers item that feeds `makes` meals.
+ */
+export type RecipeType = 'serving' | 'batch'
+
 export interface Recipe {
   id: string
   name: string
   url?: string
-  /** How many meals one batch of this recipe makes. */
+  /** Missing in older saves: batch when makes > 1, otherwise serving (see normalize). */
+  type?: RecipeType
+  /** Batch: how many meals one batch feeds (including the one eaten on cooking day). Serving: 1. */
   makes: number
+  /** Batch: how many days the leftovers keep (food safety). */
+  shelfLifeDays?: number
   ingredients: Ingredient[]
   /** Cooking steps, in order. */
   steps?: string[]
@@ -60,6 +74,9 @@ export interface Meal {
   kind: 'recipe' | 'item'
   refId: string
   status: MealStatus
+  /** Batch recipes: the cooking meal and the leftover meals it feeds share a batchId. */
+  batchId?: string
+  role?: 'cook' | 'leftover'
   /** Servings actually taken from the pantry when it was eaten (so "didn't eat it" can put them back). */
   used?: Record<string, number>
 }

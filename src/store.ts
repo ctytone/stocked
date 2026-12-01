@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { AppData, Item, Meal, MealType, Recipe } from './lib/types'
-import { consumePastMeals, cookBatch, eatMeal, round, toggleSkipped } from './lib/planner'
+import { DEFAULT_SHELF_LIFE, consumePastMeals, cookBatch, eatMeal, recipeType, round, toggleSkipped } from './lib/planner'
 import { addDays, defaultWeekStart, todayKey } from './lib/dates'
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
@@ -23,6 +23,9 @@ interface Actions {
   saveRecipe: (recipe: Omit<Recipe, 'id'> & { id?: string }) => string
   deleteRecipe: (id: string) => void
   planMeal: (dates: string[], meal: MealType, kind: Meal['kind'], refId: string) => void
+  /** Plan cooking a batch recipe in one slot, with its leftovers on the chosen slots. */
+  planBatch: (date: string, meal: MealType, recipeId: string, leftovers: Slot[]) => void
+  /** Remove a planned meal; removing a cooking meal also removes its planned leftovers. */
   removeMeal: (id: string) => void
   toggleSkip: (id: string) => void
   eat: (id: string) => void
@@ -33,11 +36,31 @@ interface Actions {
   replaceData: (data: AppData) => void
 }
 
-/** Make sure data from the cloud (or an old save) has every list, even if empty. */
+export interface Slot { date: string; meal: MealType }
+
+/**
+ * Make sure data from the cloud (or an old save) has every list, even if empty, and upgrade older saves:
+ * recipes get a type (several meals = batch, with the default shelf life).
+ */
 export function normalize(raw: unknown): AppData {
   const d = (raw ?? {}) as Partial<AppData>
   const arr = <T,>(v: T[] | undefined) => (Array.isArray(v) ? v : [])
-  return { items: arr(d.items), recipes: arr(d.recipes), meals: arr(d.meals), purchases: arr(d.purchases) }
+  const recipes = arr(d.recipes).map((r) => {
+    if (r.type) return r
+    const type = recipeType(r)
+    return type === 'batch' ? { ...r, type, shelfLifeDays: r.shelfLifeDays ?? DEFAULT_SHELF_LIFE } : { ...r, type }
+  })
+  return { items: arr(d.items), recipes, meals: arr(d.meals), purchases: arr(d.purchases) }
+}
+
+/** Free these slots of planned meals. A planned cooking meal that goes also takes its planned leftovers with it. */
+function clearSlots(meals: Meal[], slots: Slot[]): Meal[] {
+  const keys = new Set(slots.map((x) => `${x.date}|${x.meal}`))
+  const gone = meals.filter((m) => m.status === 'planned' && keys.has(`${m.date}|${m.meal}`))
+  const batches = new Set(gone.filter((m) => m.role === 'cook' && m.batchId).map((m) => m.batchId))
+  return meals.filter(
+    (m) => !gone.includes(m) && !(m.status === 'planned' && m.role === 'leftover' && m.batchId && batches.has(m.batchId)),
+  )
 }
 
 export function snapshot(s: AppData): AppData {
@@ -78,7 +101,7 @@ export const useStore = create<AppData & Actions>()(
         const id = recipe.id ?? newId()
         set((s) => ({
           recipes: recipe.id ? s.recipes.map((r) => (r.id === id ? { ...recipe, id } : r)) : [...s.recipes, { ...recipe, id }],
-          items: s.items.map((i) => (i.batchOf === id ? { ...i, name: `Cooked: ${recipe.name}` } : i)),
+          items: s.items.map((i) => (i.batchOf === id ? { ...i, name: `Leftovers: ${recipe.name}` } : i)),
         }))
         return id
       },
@@ -91,13 +114,31 @@ export const useStore = create<AppData & Actions>()(
 
       planMeal: (dates, meal, kind, refId) =>
         set((s) => {
-          const replace = new Set(dates)
-          const kept = s.meals.filter((m) => !(m.meal === meal && replace.has(m.date) && m.status === 'planned'))
+          const kept = clearSlots(s.meals, dates.map((date) => ({ date, meal })))
           const added = dates.map((date) => ({ id: newId(), date, meal, kind, refId, status: 'planned' as const }))
           return { meals: [...kept, ...added] }
         }),
 
-      removeMeal: (id) => set((s) => ({ meals: s.meals.filter((m) => m.id !== id) })),
+      planBatch: (date, meal, recipeId, leftovers) =>
+        set((s) => {
+          const batchId = newId()
+          const slots = [{ date, meal }, ...leftovers]
+          const kept = clearSlots(s.meals, slots)
+          const added: Meal[] = slots.map((x, i) => ({
+            id: newId(), date: x.date, meal: x.meal, kind: 'recipe', refId: recipeId, status: 'planned',
+            batchId, role: i === 0 ? 'cook' : 'leftover',
+          }))
+          return { meals: [...kept, ...added] }
+        }),
+
+      removeMeal: (id) =>
+        set((s) => {
+          const m = s.meals.find((x) => x.id === id)
+          const batch = m?.role === 'cook' && m.status === 'planned' ? m.batchId : undefined
+          return {
+            meals: s.meals.filter((x) => x.id !== id && !(batch && x.batchId === batch && x.role === 'leftover' && x.status === 'planned')),
+          }
+        }),
 
       toggleSkip: (id) => set((s) => toggleSkipped(s, id)),
 
@@ -125,7 +166,7 @@ export const useStore = create<AppData & Actions>()(
           }
         }),
 
-      cook: (recipeId) => set((s) => cookBatch(s, recipeId, newId)),
+      cook: (recipeId) => set((s) => cookBatch(s, recipeId, newId, todayKey())),
 
       replaceData: (data) => set(normalize(data)),
 
@@ -144,18 +185,22 @@ export const useStore = create<AppData & Actions>()(
           { id: 'ex-turkey', name: 'Deli turkey', location: 'fridge', servingsPerPackage: 5, stock: 0 },
         ]
         const recipes: Recipe[] = [
-          { id: 'ex-r-yog', name: 'Yogurt & granola', makes: 1, ingredients: [{ itemId: 'ex-yog', servings: 1 }, { itemId: 'ex-gran', servings: 1 }] },
-          { id: 'ex-r-bp', name: 'Baked potato', makes: 1, ingredients: [{ itemId: 'ex-pot', servings: 1 }] },
-          { id: 'ex-r-spag', name: 'Spaghetti & meatballs', makes: 4, ingredients: [{ itemId: 'ex-pasta', servings: 4 }, { itemId: 'ex-sauce', servings: 4 }, { itemId: 'ex-beef', servings: 2 }] },
-          { id: 'ex-r-taco', name: 'Beef tacos', makes: 2, ingredients: [{ itemId: 'ex-beef', servings: 2 }, { itemId: 'ex-tort', servings: 2 }] },
-          { id: 'ex-r-sand', name: 'Turkey sandwich', makes: 1, ingredients: [{ itemId: 'ex-bread', servings: 2 }, { itemId: 'ex-turkey', servings: 1 }] },
+          { id: 'ex-r-yog', name: 'Yogurt & granola', type: 'serving', makes: 1, ingredients: [{ itemId: 'ex-yog', servings: 1 }, { itemId: 'ex-gran', servings: 1 }] },
+          { id: 'ex-r-bp', name: 'Baked potato', type: 'serving', makes: 1, ingredients: [{ itemId: 'ex-pot', servings: 1 }] },
+          { id: 'ex-r-spag', name: 'Spaghetti & meatballs', type: 'batch', makes: 4, shelfLifeDays: 4, ingredients: [{ itemId: 'ex-pasta', servings: 4 }, { itemId: 'ex-sauce', servings: 4 }, { itemId: 'ex-beef', servings: 2 }] },
+          { id: 'ex-r-taco', name: 'Beef tacos', type: 'serving', makes: 1, ingredients: [{ itemId: 'ex-beef', servings: 1 }, { itemId: 'ex-tort', servings: 2 }] },
+          { id: 'ex-r-sand', name: 'Turkey sandwich', type: 'serving', makes: 1, ingredients: [{ itemId: 'ex-bread', servings: 2 }, { itemId: 'ex-turkey', servings: 1 }] },
         ]
-        const m = (i: number, meal: MealType, refId: string): Meal => ({ id: newId(), date: d(i), meal, kind: 'recipe', refId, status: 'planned' })
+        const m = (i: number, meal: MealType, refId: string, extra: Partial<Meal> = {}): Meal =>
+          ({ id: newId(), date: d(i), meal, kind: 'recipe', refId, status: 'planned', ...extra })
+        const spag = newId()
         const meals: Meal[] = [
           ...[0, 1, 2, 3, 4].map((i) => m(i, 'breakfast', 'ex-r-yog')),
           ...[0, 2, 4].map((i) => m(i, 'lunch', 'ex-r-sand')),
-          m(0, 'dinner', 'ex-r-spag'), m(1, 'dinner', 'ex-r-bp'), m(2, 'dinner', 'ex-r-taco'),
-          m(3, 'dinner', 'ex-r-bp'), m(4, 'dinner', 'ex-r-spag'), m(5, 'dinner', 'ex-r-taco'),
+          m(0, 'dinner', 'ex-r-spag', { batchId: spag, role: 'cook' }),
+          m(1, 'lunch', 'ex-r-spag', { batchId: spag, role: 'leftover' }),
+          m(3, 'lunch', 'ex-r-spag', { batchId: spag, role: 'leftover' }),
+          m(1, 'dinner', 'ex-r-bp'), m(2, 'dinner', 'ex-r-taco'), m(3, 'dinner', 'ex-r-bp'), m(5, 'dinner', 'ex-r-taco'),
         ]
         const s = get()
         set(consumePastMeals({ items: [...s.items, ...items], recipes: [...s.recipes, ...recipes], meals: [...s.meals, ...meals], purchases: s.purchases }, todayKey()))
@@ -165,6 +210,8 @@ export const useStore = create<AppData & Actions>()(
       name: 'stocked-v1',
       storage: createJSONStorage(() => safeStorage),
       partialize: (s) => ({ items: s.items, recipes: s.recipes, meals: s.meals, purchases: s.purchases }),
+      // Older saves on this device get the same upgrade as cloud data.
+      merge: (persisted, current) => ({ ...current, ...normalize(persisted) }),
     },
   ),
 )
