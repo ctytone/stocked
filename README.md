@@ -1,7 +1,9 @@
 # Stocked
 
-Plan your week of meals, track pantry servings, and get a Sunday shopping list that only tells you to buy
-a package when you'll actually run out. See [SPEC.md](SPEC.md) for how it works.
+Plan your week of meals, track pantry servings, scan receipts, and get a shopping list that only tells you to buy
+a package when you'll actually run out. [PLAN.md](PLAN.md) is the product plan (it wins over the older
+[SPEC.md](SPEC.md) where they differ); [IMPLEMENTATION.md](IMPLEMENTATION.md) maps it to the code;
+[QUESTIONS.md](QUESTIONS.md) lists open decisions.
 
 ## Run it on your laptop (Windows)
 1. Install Node.js 20+ from nodejs.org.
@@ -14,7 +16,9 @@ a package when you'll actually run out. See [SPEC.md](SPEC.md) for how it works.
    "Network" address it prints.
 
 ## Tests
-`npm test` runs the planner logic tests (shopping math, auto-eating past meals, batches) and the recipe-link parser tests.
+`npm test` runs the planner logic tests (shopping math, auto-eating past meals, serving vs. batch recipes, leftovers,
+"didn't eat"), the receipt tests (reading receipt text, remembered servings, prices, spending) and the recipe-link
+parser tests.
 
 ## Put it online (all free tiers)
 **1. Supabase (accounts + database)**
@@ -29,6 +33,8 @@ a package when you'll actually run out. See [SPEC.md](SPEC.md) for how it works.
 1. Push this folder to a GitHub repo named `stocked`.
 2. vercel.com → Add New → Project → pick the repo.
 3. Before deploying, add Environment Variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (from step 1.3).
+   Optional: `ANTHROPIC_API_KEY` turns on reading receipt photos (`api/receipt.js`). Without it, paste the receipt
+   text instead. See [QUESTIONS.md](QUESTIONS.md).
 4. Deploy. Every push to `main` redeploys. `api/import.js` becomes the link-import service.
 
 **3. Your phone:** open the site in Safari → Share → **Add to Home Screen**, then sign in on the Account tab.
@@ -39,7 +45,8 @@ Without the Supabase variables the app still works, saving to the browser only (
 
 ## Project layout
 ```
-src/lib/planner.ts     the rules: covered vs. to-buy, shopping list, eating, skipping, batches
+src/lib/planner.ts     the rules: covered vs. to-buy, shopping list, eating, "didn't eat", batches and leftovers
+src/lib/receipt.ts     receipt text parsing, remembered product names + servings, prices, weekly spending
 src/lib/dates.ts       weeks run Mon–Sun; Sunday shopping covers through the next Sunday
 src/store.ts           app data + actions, saved in the browser (localStorage)
 src/sync.ts            Supabase login + cloud sync
@@ -47,6 +54,7 @@ supabase/schema.sql    database table + security rules
 src/screens/           Week, Recipes, Pantry, Shop
 api/recipe-parser.js   reads schema.org Recipe data from a recipe page
 api/import.js          Vercel function: /api/import?url=...
+api/receipt.js         Vercel function: POST /api/receipt reads a receipt photo (needs ANTHROPIC_API_KEY)
 ```
 
 ## How sync works
@@ -55,4 +63,4 @@ only read or write their own row. Changes save a second after you stop editing; 
 If two devices edit at the same moment, the last save wins. Signing out clears the plan from that device.
 
 ## Later
-- Real units (cups, grams), barcode scan for servings per container.
+- Real units (cups, grams), barcode scan for servings per container, push notifications, macros.

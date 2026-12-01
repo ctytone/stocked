@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { useStore } from '../store'
+import { ReceiptSheet } from '../components/ReceiptSheet'
+import { estimate, money, weeklySpending } from '../lib/receipt'
 import type { Item } from '../lib/types'
 import { fmt, isCounted, kindOf, shoppingList, stockLevel } from '../lib/planner'
-import { label, shoppingEnd, todayKey } from '../lib/dates'
+import { addDays, label, shoppingEnd, todayKey } from '../lib/dates'
 
 /** The list builds itself: what planned meals need minus the pantry, plus staples and household marked low. */
 export function ShopScreen() {
@@ -18,6 +21,15 @@ export function ShopScreen() {
   const boughtToday = purchases.filter((p) => p.date === today).reverse()
   const runningLow = items.filter((i) => isCounted(i) && !i.batchOf && !needed.has(i.id) && stockLevel(i) !== 'ok')
   const count = lines.length + marked.length
+  const [scanning, setScanning] = useState(false)
+  // Estimated cost from prices paid before; items never bought with a receipt have no price yet.
+  const costs = [...lines.map((l) => estimate(l.item, l.packages)), ...marked.map((i) => estimate(i, 1))]
+  const estTotal = costs.reduce<number>((s, c) => s + (c ?? 0), 0)
+  const unpriced = costs.filter((c) => c === undefined).length
+  // Weeks since the first receipt with prices (no $0 rows from before you started).
+  const firstPriced = purchases.find((p) => p.price)?.date
+  const weeks = weeklySpending(purchases, today).filter((w) => firstPriced && addDays(w.monday, 6) >= firstPriced)
+  const spent = weeks.some((w) => w.total > 0)
 
   return (
     <>
@@ -30,6 +42,17 @@ export function ShopScreen() {
           </p>
         </div>
       </header>
+
+      <div className="toolbar">
+        <button className="btn primary" onClick={() => setScanning(true)}>Scan a receipt</button>
+      </div>
+
+      {count > 0 && estTotal > 0 && (
+        <p className="estimate">
+          Estimated <strong>{money(estTotal)}</strong>
+          {unpriced > 0 && <span className="muted"> · {unpriced} item{unpriced === 1 ? '' : 's'} without a price yet</span>}
+        </p>
+      )}
 
       {count === 0 && (
         <div className="empty surface">
@@ -53,6 +76,7 @@ export function ShopScreen() {
                     Buy {packages} ({fmt(packages * item.servingsPerPackage)} servings) · you need {fmt(short)} more
                   </span>
                 </span>
+                {estimate(item, packages) !== undefined && <span className="cost">~{money(estimate(item, packages)!)}</span>}
                 <span className="loc">{item.location}</span>
               </label>
             ))}
@@ -71,12 +95,13 @@ export function ShopScreen() {
                   <span className="shop-name">{it.name}</span>
                   <span className="muted">{kindOf(it) === 'household' ? 'Household' : 'Staple'}</span>
                 </span>
+                {it.lastPrice !== undefined && <span className="cost">~{money(it.lastPrice)}</span>}
               </label>
             ))}
           </div>
         </section>
       )}
-      {count > 0 && <p className="hint">Checking an item adds it to your pantry. Scanning the receipt does the same.</p>}
+      {count > 0 && <p className="hint">Checking an item adds it to your pantry. Scanning the receipt does the same, with prices.</p>}
 
       {boughtToday.length > 0 && (
         <section>
@@ -116,11 +141,29 @@ export function ShopScreen() {
           </div>
         </section>
       )}
+      {spent && (
+        <section>
+          <h2 className="section-label">Spending</h2>
+          <div className="surface list">
+            {weeks.map((w, i) => (
+              <div key={w.monday} className="shop-row">
+                <span className="shop-main">
+                  <span className="shop-name">{i === 0 ? 'This week' : i === 1 ? 'Last week' : `Week of ${label(w.monday, { month: 'short', day: 'numeric' })}`}</span>
+                </span>
+                <span className="cost">{money(w.total)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="hint">From receipt prices.</p>
+        </section>
+      )}
+
+      {scanning && <ReceiptSheet onClose={() => setScanning(false)} />}
     </>
   )
 }
 
 function boughtLine(it: Item | undefined, packages: number): string {
-  if (it && !isCounted(it)) return 'No longer marked low'
+  if (it && !isCounted(it)) return 'Restocked'
   return `${packages} package${packages > 1 ? 's' : ''} added to pantry`
 }

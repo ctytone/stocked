@@ -5,6 +5,7 @@ import {
   DEFAULT_SHELF_LIFE, consumePastMeals, cookBatch, dropLeftovers, eatMeal, isCounted, recipeType, remakeBatch, round, skipMeal, toggleSkipped,
 } from './lib/planner'
 import { addDays, defaultWeekStart, todayKey } from './lib/dates'
+import { MAX_PURCHASES, applyReceipt, type ConfirmedLine } from './lib/receipt'
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
 
@@ -40,6 +41,8 @@ interface Actions {
   buy: (itemId: string, packages: number) => void
   undoPurchase: (id: string) => void
   cook: (recipeId: string) => void
+  /** Put a confirmed receipt into the pantry. */
+  addReceipt: (lines: ConfirmedLine[], store: string) => void
   loadExample: () => void
   replaceData: (data: AppData) => void
 }
@@ -165,7 +168,7 @@ export const useStore = create<AppData & Actions>()(
           return {
             // Food gains servings; a staple or household item just stops being "low".
             items: s.items.map((i) => (i.id === itemId ? { ...i, stock: isCounted(i) ? round(i.stock + packages * i.servingsPerPackage) : i.stock, low: undefined } : i)),
-            purchases: [...s.purchases, { id: newId(), itemId, packages, date: todayKey() }].slice(-200),
+            purchases: [...s.purchases, { id: newId(), itemId, packages, date: todayKey() }].slice(-MAX_PURCHASES),
           }
         }),
 
@@ -177,13 +180,15 @@ export const useStore = create<AppData & Actions>()(
             purchases: s.purchases.filter((x) => x.id !== id),
             items: s.items.map((i) =>
               i.id !== p.itemId ? i
-                : isCounted(i) ? { ...i, stock: round(Math.max(0, i.stock - p.packages * i.servingsPerPackage)) }
+                : isCounted(i) ? { ...i, stock: round(Math.max(0, i.stock - (p.servings ?? p.packages * i.servingsPerPackage))) }
                 : { ...i, low: true },
             ),
           }
         }),
 
       cook: (recipeId) => set((s) => cookBatch(s, recipeId, newId, todayKey())),
+
+      addReceipt: (lines, store) => set((s) => applyReceipt(s, lines, { date: todayKey(), store }, newId)),
 
       replaceData: (data) => set(normalize(data)),
 

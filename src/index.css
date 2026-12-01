@@ -419,3 +419,28 @@ input:disabled { opacity: 0.55; }
 .alert .actions { margin-top: 10px; }
 .dot-s.nobatch { background: var(--soft-red); }
 .slot.nobatch .slot-name { text-decoration: line-through; color: var(--soft-muted); }
+
+/* Receipts */
+.photo-btn { display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.photo-btn.disabled { opacity: 0.6; pointer-events: none; }
+.receipt-rows { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.receipt-row { padding: 10px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
+.receipt-row.off { opacity: 0.55; }
+.receipt-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.receipt-include { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.receipt-raw { font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-size: 0.85rem; color: var(--soft-muted); overflow-wrap: anywhere; }
+.price { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.price input { width: 5.5rem; text-align: right; }
+.receipt-known { margin: 0; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.receipt-edit { display: flex; flex-direction: column; gap: 8px; }
+.seg.small button { font-size: 0.8rem; padding: 6px 8px; }
+input.invalid { box-shadow: 0 0 0 2px var(--soft-orange); }
+.estimate { margin: 4px 0 12px; }
+.cost { font-weight: 650; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.slot.nobatch::before { background: var(--soft-red); }
+/* Four actions on a meal: let them wrap instead of squeezing "I ate it" */
+.actions .btn { flex: 1 1 auto; }
+.receipt-include input[type='checkbox'] {
+  width: 22px; height: 22px; min-height: 0; padding: 0; flex-shrink: 0; accent-color: var(--soft-blue); box-shadow: none;
+}
+.receipt-include { flex: 1; }

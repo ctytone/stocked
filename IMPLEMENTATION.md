@@ -62,3 +62,9 @@ serving or batch recipes depending on `makes`). If a phase does need a real data
    per package first time only, quantity, price), aliases remember receipt names per item, prices stored on
    purchases and items, estimated cost on the shopping list, weekly spending on Shop. The photo-reading service is
    a stub until the open question in QUESTIONS.md is answered.
+
+## Status
+
+All five phases are built, each in its own commit, with build, lint and tests passing after each one.
+Stubbed: reading receipt **photos** needs `ANTHROPIC_API_KEY` on Vercel (see QUESTIONS.md); pasting receipt text and
+the sample receipt work without it. No database migration was needed (everything lives in the JSON column).

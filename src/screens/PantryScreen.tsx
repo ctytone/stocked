@@ -6,6 +6,7 @@ import { allocate, batchUse, fmt, isCounted, isExpired, kindOf, recipeType, shel
 import { label, shoppingEnd, todayKey } from '../lib/dates'
 import { Sheet } from '../components/Sheet'
 import { ItemForm } from '../components/ItemForm'
+import { ReceiptSheet } from '../components/ReceiptSheet'
 import { DeleteButton } from '../components/DeleteButton'
 import { Icon } from '../components/Icon'
 import { COMMON_ITEMS } from '../lib/ingredients'
@@ -21,6 +22,7 @@ export function PantryScreen() {
   const { saveItem, deleteItem, adjustStock, toggleLow } = useStore.getState()
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
   const [cooking, setCooking] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const [quick, setQuick] = useState(() => useUi.getState().intent === 'quick-add')
   useEffect(() => { useUi.getState().clearIntent() }, [])
   const toReview = items.filter((i) => i.needsReview).length
@@ -40,7 +42,8 @@ export function PantryScreen() {
       </header>
 
       <div className="toolbar">
-        <button className="btn primary" onClick={() => setEditing('new')}>+ Add item</button>
+        <button className="btn primary" onClick={() => setScanning(true)}>Scan receipt</button>
+        <button className="btn ghost" onClick={() => setEditing('new')}>+ Add item</button>
         <button className="btn ghost" onClick={() => setQuick(true)}>Quick add</button>
         <button className="btn ghost" onClick={() => setCooking(true)} disabled={!recipes.some((r) => recipeType(r) === 'batch')}>Cook a batch</button>
       </div>
@@ -145,6 +148,7 @@ export function PantryScreen() {
 
       {cooking && <CookSheet onClose={() => setCooking(false)} />}
       {quick && <QuickAddSheet onClose={() => setQuick(false)} />}
+      {scanning && <ReceiptSheet onClose={() => setScanning(false)} />}
     </>
   )
 }

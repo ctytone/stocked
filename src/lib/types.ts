@@ -31,6 +31,19 @@ export interface Item {
   needsReview?: boolean
   /** Staples and household items: marked "low" by hand, which puts them on the shopping list. */
   low?: boolean
+  /**
+   * Receipt names this item was bought under, each with the servings one package of it holds — entered the
+   * first time it shows up, remembered after. (A Costco pack can hold more servings than a Publix one.)
+   */
+  receiptNames?: ReceiptName[]
+  /** Price of one package, from the latest receipt. */
+  lastPrice?: number
+}
+
+export interface ReceiptName {
+  /** Normalized receipt text, e.g. "GV CHKN BRST" */
+  name: string
+  servings: number
 }
 
 export interface Ingredient {
@@ -86,6 +99,11 @@ export interface Purchase {
   itemId: string
   packages: number
   date: string
+  /** Servings added (receipts; otherwise packages × servings per package). */
+  servings?: number
+  /** Dollars paid for this line (from a receipt). */
+  price?: number
+  store?: string
 }
 
 export interface AppData {
