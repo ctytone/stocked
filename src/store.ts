@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { AppData, Item, Meal, MealType, Recipe } from './lib/types'
 import {
-  DEFAULT_SHELF_LIFE, consumePastMeals, cookBatch, dropLeftovers, eatMeal, recipeType, remakeBatch, round, skipMeal, toggleSkipped,
+  DEFAULT_SHELF_LIFE, consumePastMeals, cookBatch, dropLeftovers, eatMeal, isCounted, recipeType, remakeBatch, round, skipMeal, toggleSkipped,
 } from './lib/planner'
 import { addDays, defaultWeekStart, todayKey } from './lib/dates'
 
@@ -163,7 +163,8 @@ export const useStore = create<AppData & Actions>()(
           const item = s.items.find((i) => i.id === itemId)
           if (!item) return {}
           return {
-            items: s.items.map((i) => (i.id === itemId ? { ...i, stock: round(i.stock + packages * i.servingsPerPackage), low: undefined } : i)),
+            // Food gains servings; a staple or household item just stops being "low".
+            items: s.items.map((i) => (i.id === itemId ? { ...i, stock: isCounted(i) ? round(i.stock + packages * i.servingsPerPackage) : i.stock, low: undefined } : i)),
             purchases: [...s.purchases, { id: newId(), itemId, packages, date: todayKey() }].slice(-200),
           }
         }),
@@ -175,7 +176,9 @@ export const useStore = create<AppData & Actions>()(
           return {
             purchases: s.purchases.filter((x) => x.id !== id),
             items: s.items.map((i) =>
-              i.id === p.itemId ? { ...i, stock: round(Math.max(0, i.stock - p.packages * i.servingsPerPackage)) } : i,
+              i.id !== p.itemId ? i
+                : isCounted(i) ? { ...i, stock: round(Math.max(0, i.stock - p.packages * i.servingsPerPackage)) }
+                : { ...i, low: true },
             ),
           }
         }),

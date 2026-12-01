@@ -14,7 +14,7 @@ import { Icon } from '../components/Icon'
 
 const MEAL_LABEL: Record<MealType, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' }
 
-export function mealName(data: Pick<AppData, 'items' | 'recipes'>, m: Pick<Meal, 'kind' | 'refId'>): string {
+function mealName(data: Pick<AppData, 'items' | 'recipes'>, m: Pick<Meal, 'kind' | 'refId'>): string {
   if (m.kind === 'recipe') return data.recipes.find((r) => r.id === m.refId)?.name ?? 'Deleted recipe'
   return data.items.find((i) => i.id === m.refId)?.name ?? 'Deleted item'
 }

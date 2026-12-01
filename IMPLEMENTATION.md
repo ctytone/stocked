@@ -27,7 +27,7 @@ PLAN.md is the product plan. SPEC.md is the older v1 spec; where they disagree, 
 | "Didn't eat" on a serving meal: ignored, servings stay | Only available after a meal was eaten (puts servings back) | "Didn't eat" also available on planned meals today/past: marks skipped, nothing leaves the pantry |
 | Skipped batch meal → on-screen alert naming the days that depended on it, with an easy fix | Nothing | Week banner: "Tue and Thu depended on this", actions "Make it <day>" / "Clear those leftovers" |
 | Shopping list = planned − pantry + staples/household marked low | Planned − pantry; low section is computed from stock | Add low staples/household; checking one off clears "low" |
-| Shop any day; every receipt updates the pantry | Built around Sunday shopping (list covers through next Sunday) | List covers the next 7 days from today |
+| Shop any day; every receipt updates the pantry | List covers meals through the next Sunday | Keep: a Sunday shop covers the coming week and a Thursday top-up covers through Sunday. Receipts (phase 5) update the pantry any day |
 | Receipt photo → confirm screen (fix names, servings first time, remembered after) | Nothing | Receipt scan sheet, confirm screen, receipt-name aliases remembered per item |
 | Prices saved; estimated cost on the list; weekly spending | No prices | `price` on purchases, `lastPrice` on items, estimate on Shop, weekly spending |
 | Low / out warnings | Yellow/red for food | Keep; leftovers also show their use-by date |
@@ -55,7 +55,7 @@ serving or batch recipes depending on `makes`). If a phase does need a real data
 3. **"Didn't eat" + batch alert.** "Didn't eat" on any planned meal that is today or past (and on eaten meals to
    undo). Skipped cook meal → leftover meals that depended on it are flagged, Week shows an alert with "Make it
    <day>" (moves the cooking to the first leftover day) and "Clear leftovers".
-4. **Auto shopping list with low items.** List covers the next 7 days; adds staples/household marked low;
+4. **Auto shopping list with low items.** List still covers through the next Sunday; adds staples/household marked low;
    checking off adds to the pantry (food: packages; staple/household: clears low). Undo kept.
 5. **Receipt scanning, remembered servings, prices, cost.** Receipt sheet (photo → `/api/receipt`, or paste the
    receipt text as a fallback that is parsed in the browser), confirm screen (match/rename items, kind, servings
