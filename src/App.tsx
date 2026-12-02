@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useStore } from './store'
 import { refresh, useCloudSync, useSync } from './sync'
 import { WeekScreen } from './screens/WeekScreen'
@@ -21,6 +21,11 @@ export default function App() {
   const tab = useUi((s) => s.tab)
   const setTab = useUi((s) => s.go)
   const tick = useStore((s) => s.tick)
+  const index = TABS.findIndex((t) => t.id === tab)
+  // Which way the new screen slides in: from the right when moving to a tab further right.
+  const [nav, setNav] = useState({ index, dir: 'right' as 'left' | 'right' })
+  if (nav.index !== index) setNav({ index, dir: index > nav.index ? 'right' : 'left' })
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [tab])
   useCloudSync()
   const recovering = useSync((s) => s.recovering)
   useEffect(() => { if (recovering) setTab('account') }, [recovering, setTab])
@@ -40,7 +45,7 @@ export default function App() {
 
   return (
     <div className={`app${tab === 'week' ? ' wide' : ''}`}>
-      <main className="screen">
+      <main className="screen" key={tab} data-dir={nav.dir}>
         {tab === 'week' && <WeekScreen />}
         {tab === 'recipes' && <RecipesScreen />}
         {tab === 'pantry' && <PantryScreen />}
@@ -48,6 +53,7 @@ export default function App() {
         {tab === 'account' && <AccountScreen />}
       </main>
       <nav className="tabbar" aria-label="Main">
+        <span className="tab-indicator" aria-hidden="true" style={{ '--i': index } as CSSProperties} />
         {TABS.map((t) => (
           <button
             key={t.id}

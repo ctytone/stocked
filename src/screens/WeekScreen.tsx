@@ -42,6 +42,8 @@ export function WeekScreen() {
   const wide = useWide()
   const [monday, setMonday] = useState(() => defaultWeekStart(today))
   const [selected, setSelected] = useState(today)
+  // Set only after an arrow tap, so the week doesn't slide on first open (the screen already does).
+  const [weekDir, setWeekDir] = useState<'left' | 'right' | undefined>(undefined)
   const [open, setOpen] = useState<{ date: string; meal: MealType; choose?: boolean } | null>(null)
 
   const days = weekDays(monday)
@@ -60,6 +62,7 @@ export function WeekScreen() {
   const moveWeek = (n: number) => {
     const next = addDays(monday, 7 * n)
     setMonday(next)
+    setWeekDir(n > 0 ? 'right' : 'left')
     setSelected(weekDays(next).includes(today) ? today : next)
   }
 
@@ -110,6 +113,7 @@ export function WeekScreen() {
 
       <GettingStarted />
 
+      <div className="week-anim" key={monday} data-dir={weekDir}>
       {wide ? (
         <div className="week-grid">
           {days.map((date) => (
@@ -147,7 +151,7 @@ export function WeekScreen() {
             ))}
           </div>
 
-          <section className={`day surface${day === today ? ' today' : ''}${day < today ? ' past' : ''}`}>
+          <section key={day} className={`day day-anim surface${day === today ? ' today' : ''}${day < today ? ' past' : ''}`}>
             <h2 className="day-head">
               {label(day, { weekday: 'long' })}
               <span className="muted"> {label(day, { month: 'long', day: 'numeric' })}</span>
@@ -162,6 +166,7 @@ export function WeekScreen() {
           </p>
         </>
       )}
+      </div>
 
       {open && (() => {
         const existing = slot(open.date, open.meal)

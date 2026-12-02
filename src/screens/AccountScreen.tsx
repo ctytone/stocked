@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { signOut, useSync, type SyncStatus } from '../sync'
+import { Logo } from '../components/Logo'
 
 const STATUS: Record<SyncStatus, string> = {
   local: 'Saved on this device only',
@@ -16,6 +17,10 @@ export function AccountScreen() {
 
   return (
     <>
+      <div className="brand">
+        <Logo size={44} className="brand-mark" />
+        <span className="brand-name">Stocked</span>
+      </div>
       <header className="top">
         <div className="top-title">
           <h1>Account</h1>
