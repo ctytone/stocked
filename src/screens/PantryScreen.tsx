@@ -33,7 +33,7 @@ export function PantryScreen() {
         <p className="muted">{items.length ? 'What you have at home, in servings' : 'Servings you have at home'}</p>
       </header>
 
-      <div className="toolbar">
+      <div className="toolbar grid">
         <button className="btn primary" onClick={() => setScanning(true)}>Scan receipt</button>
         <button className="btn ghost" onClick={() => setEditing('new')}>+ Add item</button>
         <button className="btn ghost" onClick={() => setQuick(true)}>Quick add</button>

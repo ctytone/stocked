@@ -216,7 +216,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 }
 .btn:hover:not(:disabled) { box-shadow: -6px -6px 14px var(--soft-light), 6px 6px 14px var(--soft-shadow); transform: translateY(-1px); }
 .btn:active:not(:disabled) { box-shadow: var(--inset-sm); transform: none; }
-.btn.primary { background: var(--accent-grad); color: #fff; border-color: transparent; box-shadow: -4px -4px 10px var(--soft-light), 4px 4px 12px #d6c4ee; }
+.btn.primary { background: var(--accent-grad) border-box; color: #fff; border-color: transparent; box-shadow: -4px -4px 10px var(--soft-light), 4px 4px 12px #d6c4ee; }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.07) saturate(1.05); }
 .btn.primary:active:not(:disabled) { box-shadow: inset 3px 3px 8px rgba(0, 0, 0, 0.25); }
 .btn.ghost { color: var(--soft-text); }
@@ -226,6 +226,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .btn.full { width: 100%; margin-top: 12px; }
 .btn:disabled { opacity: 0.5; cursor: default; box-shadow: var(--raised-xs); }
 .toolbar { display: flex; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+/* Pantry: two rows of two equal buttons, centered */
+.toolbar.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 340px; margin: 0 auto 8px; }
+/* The bright fill hides the normal shadow, so this one is a bit darker to look the same */
+.toolbar.grid .btn.primary:not(:active) { box-shadow: -4px -4px 10px var(--soft-light), 4px 5px 12px #bfa9de; }
 .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
 .actions .btn.primary { flex: 1; }
 /* Pinned to the bottom of a long sheet; settles into place at the end. Negative margins cover the sheet's side padding. */
