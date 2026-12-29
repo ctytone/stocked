@@ -1,5 +1,7 @@
 # Stocked — Implementation plan (bringing the app in line with PLAN.md)
 
+> History: this describes the weekly planner. In December 2026 the week was replaced by the Today screen (see PLAN.md).
+
 PLAN.md is the product plan. SPEC.md is the older v1 spec; where they disagree, PLAN.md wins.
 
 ## What already exists

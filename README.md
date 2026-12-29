@@ -1,7 +1,6 @@
 # Stocked
 
-Plan your week of meals, track pantry servings, scan receipts, and get a shopping list that only tells you to buy
-a package when you'll actually run out. [PLAN.md](PLAN.md) is the product plan (it wins over the older
+Track pantry servings, tap what you're eating today, scan receipts, and get a shopping list of what's out or low. [PLAN.md](PLAN.md) is the product plan (it wins over the older
 [SPEC.md](SPEC.md) where they differ); [IMPLEMENTATION.md](IMPLEMENTATION.md) maps it to the code;
 [QUESTIONS.md](QUESTIONS.md) lists open decisions.
 
@@ -16,8 +15,8 @@ a package when you'll actually run out. [PLAN.md](PLAN.md) is the product plan (
    "Network" address it prints.
 
 ## Tests
-`npm test` runs the planner logic tests (shopping math, auto-eating past meals, serving vs. batch recipes, leftovers,
-"didn't eat"), the receipt tests (reading receipt text, remembered servings, prices, spending) and the recipe-link
+`npm test` runs the pantry logic tests (eating and undoing a meal, batches and leftovers, what's missing), the
+receipt tests (reading receipt text, remembered servings, prices, spending) and the recipe-link
 parser tests.
 
 ## Put it online (all free tiers)
@@ -45,13 +44,13 @@ Without the Supabase variables the app still works, saving to the browser only (
 
 ## Project layout
 ```
-src/lib/planner.ts     the rules: covered vs. to-buy, shopping list, eating, "didn't eat", batches and leftovers
+src/lib/planner.ts     the rules: what you can make, eating, undo, batches and leftovers, low/out
 src/lib/receipt.ts     receipt text parsing, remembered product names + servings, prices, weekly spending
-src/lib/dates.ts       weeks run Mon–Sun; Sunday shopping covers through the next Sunday
+src/lib/dates.ts       local calendar days; weeks (for spending) run Mon–Sun
 src/store.ts           app data + actions, saved in the browser (localStorage)
 src/sync.ts            Supabase login + cloud sync
 supabase/schema.sql    database table + security rules
-src/screens/           Week, Recipes, Pantry, Shop
+src/screens/           Today, Recipes, Pantry, Shop, Account
 api/recipe-parser.js   reads schema.org Recipe data from a recipe page
 api/import.js          Vercel function: /api/import?url=...
 api/receipt.js         Vercel function: POST /api/receipt reads a receipt photo (needs ANTHROPIC_API_KEY)

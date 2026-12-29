@@ -43,7 +43,7 @@ async function push(): Promise<void> {
 }
 
 /** Get the cloud copy. Cloud wins if it exists; a brand-new account gets this device's data. */
-async function pull(): Promise<void> {
+export async function refresh(): Promise<void> {
   const session = useSync.getState().session
   if (!supabase || !session) return
   if (dirty) return push() // don't overwrite edits that haven't been saved yet
@@ -62,23 +62,17 @@ async function pull(): Promise<void> {
   setStatus('saved')
 }
 
-/** Pull from the cloud, then eat any planned meals from days that have ended. */
-export async function refresh(): Promise<void> {
-  await pull()
-  useStore.getState().tick()
-}
-
 export async function signOut(): Promise<void> {
   if (dirty) await push()
   await supabase?.auth.signOut()
-  // Signing out clears this device, so someone else using it can't see your plan.
+  // Signing out clears this device, so someone else using it can't see your data.
   applyingRemote = true
   useStore.getState().replaceData(normalize({}))
   applyingRemote = false
   lastRemoteAt = ''
 }
 
-/** Keeps the planner in sync with Supabase while someone is signed in. Does nothing without keys. */
+/** Keeps the app in sync with Supabase while someone is signed in. Does nothing without keys. */
 export function useCloudSync(): void {
   useEffect(() => {
     if (!supabase) return
@@ -96,7 +90,7 @@ export function useCloudSync(): void {
     // Save a second after the last change.
     const unsubStore = useStore.subscribe((s, prev) => {
       if (applyingRemote || !useSync.getState().session) return
-      if (s.items === prev.items && s.recipes === prev.recipes && s.meals === prev.meals && s.purchases === prev.purchases) return
+      if (s.items === prev.items && s.recipes === prev.recipes && s.meals === prev.meals && s.purchases === prev.purchases && s.mealTimes === prev.mealTimes) return
       dirty = true
       window.clearTimeout(saveTimer)
       saveTimer = window.setTimeout(push, 1000)
@@ -106,7 +100,7 @@ export function useCloudSync(): void {
     const onVisible = () => {
       if (document.visibilityState === 'hidden' && dirty) push()
     }
-    const onOnline = () => (dirty ? push() : pull())
+    const onOnline = () => (dirty ? push() : refresh())
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', onOnline)
     return () => {

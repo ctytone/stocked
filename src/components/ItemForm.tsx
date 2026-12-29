@@ -14,20 +14,17 @@ const KIND_HINT: Record<ItemKind, string> = {
 export function ItemForm({
   initial,
   showStock = true,
-  kinds = ITEM_KINDS,
   submitLabel = 'Save',
   onSubmit,
   onCancel,
 }: {
   initial?: Partial<ItemDraft>
   showStock?: boolean
-  /** Which kinds can be picked (planning a meal only allows food). */
-  kinds?: ItemKind[]
   submitLabel?: string
   onSubmit: (item: ItemDraft) => void
   onCancel?: () => void
 }) {
-  const [kind, setKind] = useState<ItemKind>(initial?.kind ?? kinds[0])
+  const [kind, setKind] = useState<ItemKind>(initial?.kind ?? 'food')
   const [name, setName] = useState(initial?.name ?? '')
   const [location, setLocation] = useState<Location>(initial?.location ?? 'fridge')
   const [spp, setSpp] = useState(String(initial?.servingsPerPackage ?? ''))
@@ -54,18 +51,14 @@ export function ItemForm({
         })
       }}
     >
-      {kinds.length > 1 && (
-        <>
-          <div className="seg" role="radiogroup" aria-label="Kind of item">
-            {kinds.map((k) => (
-              <button type="button" key={k} role="radio" aria-checked={k === kind} className={k === kind ? 'on' : ''} onClick={() => setKind(k)}>
-                {KIND_LABEL[k]}
-              </button>
-            ))}
-          </div>
-          <p className="hint">{KIND_HINT[kind]}</p>
-        </>
-      )}
+      <div className="seg" role="radiogroup" aria-label="Kind of item">
+        {ITEM_KINDS.map((k) => (
+          <button type="button" key={k} role="radio" aria-checked={k === kind} className={k === kind ? 'on' : ''} onClick={() => setKind(k)}>
+            {KIND_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      <p className="hint">{KIND_HINT[kind]}</p>
       <label>
         Name
         <input

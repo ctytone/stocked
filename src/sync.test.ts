@@ -53,6 +53,14 @@ describe('cloud sync', () => {
     expect(upserts).toHaveLength(0)
   })
 
+  it('meal times sync too', async () => {
+    const mealTimes = { breakfast: { from: '07:00', to: '10:00' }, lunch: { from: '11:00', to: '15:00' }, dinner: { from: '17:00', to: '21:00' } }
+    useStore.getState().setMealTimes(mealTimes)
+    useSync.setState({ session })
+    await refresh()
+    expect((table.get('u1')!.data as { mealTimes: unknown }).mealTimes).toEqual(mealTimes)
+  })
+
   it('signing out clears the device', async () => {
     useStore.getState().replaceData({ items: [item('x')], recipes: [], meals: [], purchases: [] })
     await signOut()

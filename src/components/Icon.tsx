@@ -1,6 +1,6 @@
 /** Small line icons (24px grid, stroke = currentColor). Decorative: pair with visible text or an aria-label. */
 const PATHS = {
-  week: 'M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5zM4 9.5h16M8.5 2.5v3M15.5 2.5v3M8 13h2M12 13h2M16 13h0M8 16.5h2M12 16.5h2',
+  today: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
   recipes: 'M6 3.5h9.5L19 7v13.5H6zM15 3.5V7.5h4M9 11h7M9 14.5h7M9 18h4',
   pantry: 'M5 3.5h14v17H5zM5 10h14M9 6.5h0M9 13.5v3',
   shop: 'M3.5 4.5h2.2l2 11h10.1l1.8-7.6H7M9.5 19.5h0M16.5 19.5h0',

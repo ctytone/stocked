@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type Tab = 'week' | 'recipes' | 'pantry' | 'shop' | 'account'
+export type Tab = 'today' | 'recipes' | 'pantry' | 'shop' | 'account'
 /** Something a screen should open as soon as it appears (e.g. from the getting-started checklist). */
 export type Intent = 'quick-add' | 'add-recipe' | null
 
@@ -20,7 +20,7 @@ interface UiState {
 }
 
 export const useUi = create<UiState>((set, get) => ({
-  tab: 'week',
+  tab: 'today',
   intent: null,
   onboarding: read(),
   go: (tab, intent = null) => {

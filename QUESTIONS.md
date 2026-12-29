@@ -29,14 +29,12 @@ a single-user app with an unlisted URL. Want me to add the check?
 
 ## 3. Shopping list window
 
-PLAN says shopping is usually Sunday but can be any day. I kept the list covering **meals through the next Sunday**
-(a Sunday trip covers the coming week; a Thursday top-up covers through Sunday). Alternative: always "the next 7
-days". Which do you prefer?
+Settled: there is no window anymore. The list is whatever is out or low right now.
 
 ## 4. What counts as a batch's servings
 
 A batch recipe "feeds N meals", and that **includes the meal on cooking day**, so a batch that feeds 4 gives 3
-leftover meals. Leftover days are limited to the shelf life and 7 days, whichever is shorter. Is that how you think
+leftover meals. Leftovers are offered until their use-by day. Is that how you think
 about it, or should "feeds N" mean N leftover meals on top of cooking day?
 
 ## 5. Older recipes

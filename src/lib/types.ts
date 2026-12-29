@@ -1,6 +1,6 @@
 export type Location = 'fridge' | 'freezer' | 'pantry'
-export type MealType = 'breakfast' | 'lunch' | 'dinner'
-export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner']
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'extra'
+export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'extra']
 export const LOCATIONS: Location[] = ['fridge', 'freezer', 'pantry']
 
 /**
@@ -23,7 +23,7 @@ export interface Item {
   stock: number
   /** Set when this item is a cooked batch (leftovers) of a recipe. */
   batchOf?: string
-  /** Leftovers: the planned batch that made them. */
+  /** Leftovers: the batch that made them. */
   batchId?: string
   /** Leftovers: last safe day to eat them (YYYY-MM-DD). */
   useBy?: string
@@ -56,7 +56,7 @@ export interface Ingredient {
 }
 
 /**
- * serving: each planned meal takes its ingredient servings from the pantry; the rest stays, no rush.
+ * serving: each meal takes its ingredient servings from the pantry; the rest stays, no rush.
  * batch: cooking uses up the ingredients and makes a leftovers item that feeds `makes` meals.
  */
 export type RecipeType = 'serving' | 'batch'
@@ -71,12 +71,15 @@ export interface Recipe {
   makes: number
   /** Batch: how many days the leftovers keep (food safety). */
   shelfLifeDays?: number
+  /** Meals this is offered for on Today. Missing = any meal. */
+  meals?: MealType[]
   ingredients: Ingredient[]
   /** Cooking steps, in order. */
   steps?: string[]
   notes?: string
 }
 
+/** Only 'eaten' is created now; the others are in saves from when the app planned whole weeks. */
 export type MealStatus = 'planned' | 'eaten' | 'skipped'
 
 export interface Meal {
@@ -106,11 +109,18 @@ export interface Purchase {
   store?: string
 }
 
+/** When each meal runs, as "HH:MM" (24-hour). Extra has no set time. */
+export type TimedMeal = Exclude<MealType, 'extra'>
+export type MealTimes = Record<TimedMeal, { from: string; to: string }>
+
 export interface AppData {
   items: Item[]
   recipes: Recipe[]
   meals: Meal[]
   purchases: Purchase[]
+  /** Set on the Account tab. Missing = the defaults. */
+  mealTimes?: MealTimes
 }
 
+export const MEAL_LABEL: Record<MealType, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', extra: 'Extra' }
 export const KIND_LABEL: Record<ItemKind, string> = { food: 'Food', staple: 'Staple', household: 'Household' }

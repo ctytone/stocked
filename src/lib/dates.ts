@@ -33,21 +33,6 @@ export function mondayOf(key: string): string {
   return addDays(key, wd === 0 ? -6 : 1 - wd)
 }
 
-/** The week to show by default: on Sunday you're planning the coming week. */
-export function defaultWeekStart(today: string): string {
-  return weekday(today) === 0 ? addDays(today, 1) : mondayOf(today)
-}
-
-/** Shopping covers through the next Sunday after today (on a Sunday, that's a week away). */
-export function shoppingEnd(today: string): string {
-  const wd = weekday(today)
-  return addDays(today, wd === 0 ? 7 : 7 - wd)
-}
-
-export function weekDays(monday: string): string[] {
-  return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
-}
-
 export function label(key: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }): string {
   return fromKey(key).toLocaleDateString(undefined, opts)
 }

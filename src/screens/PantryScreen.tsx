@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import type { Item } from '../lib/types'
 import { LOCATIONS } from '../lib/types'
-import { allocate, batchUse, fmt, isCounted, isExpired, kindOf, recipeType, shelfLife, stockLevel } from '../lib/planner'
-import { label, shoppingEnd, todayKey } from '../lib/dates'
+import { batchUse, fmt, isCounted, isExpired, kindOf, recipeType, shelfLife, stockLevel } from '../lib/planner'
+import { label, todayKey } from '../lib/dates'
 import { Sheet } from '../components/Sheet'
 import { ItemForm } from '../components/ItemForm'
 import { ReceiptSheet } from '../components/ReceiptSheet'
@@ -17,8 +17,6 @@ const LOC_LABEL = { fridge: 'Fridge', freezer: 'Freezer', pantry: 'Pantry' }
 export function PantryScreen() {
   const items = useStore((s) => s.items)
   const recipes = useStore((s) => s.recipes)
-  const meals = useStore((s) => s.meals)
-  const purchases = useStore((s) => s.purchases)
   const { saveItem, deleteItem, adjustStock, toggleLow } = useStore.getState()
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
   const [cooking, setCooking] = useState(false)
@@ -27,18 +25,12 @@ export function PantryScreen() {
   useEffect(() => { useUi.getState().clearIntent() }, [])
   const toReview = items.filter((i) => i.needsReview).length
   const today = todayKey()
-  const { remaining } = useMemo(
-    () => allocate({ items, recipes, meals, purchases }, today, shoppingEnd(today)),
-    [items, recipes, meals, purchases, today],
-  )
 
   return (
     <>
       <header className="top">
-        <div className="top-title">
-          <h1>Pantry</h1>
-          <p className="muted">{items.length ? 'What you have at home, in servings' : 'Servings you have at home'}</p>
-        </div>
+        <h1>Pantry</h1>
+        <p className="muted">{items.length ? 'What you have at home, in servings' : 'Servings you have at home'}</p>
       </header>
 
       <div className="toolbar">
@@ -73,7 +65,6 @@ export function PantryScreen() {
             <div className="surface list">
               {group.map((it) => {
                 const level = stockLevel(it)
-                const left = remaining[it.id] ?? it.stock
                 const pct = Math.min(100, (it.stock / it.servingsPerPackage) * 100)
                 return (
                   <div key={it.id} className="pantry-row">
@@ -88,7 +79,6 @@ export function PantryScreen() {
                       <span className={`meter ${level}`} style={{ '--value': `${pct}%` } as React.CSSProperties} />
                       <span className={`pantry-meta ${level}`}>
                         {level === 'out' ? 'Out' : `${fmt(it.stock)} of ${fmt(it.servingsPerPackage)} servings`}
-                        {left < -1e-9 && !it.batchOf && <span className="muted"> · need {fmt(-left)} more by Sun</span>}
                       </span>
                     </button>
                     <div className="stepper">
@@ -209,8 +199,8 @@ function CookSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Cook a batch" onClose={onClose}>
       <p className="muted">
-        Cooked a batch recipe without planning it? This moves its ingredients out of the pantry and adds the
-        leftovers to your fridge, with a use-by date. You can plan them into any meal.
+        Cooked a batch but haven't eaten any yet? This moves its ingredients out of the pantry and adds the
+        leftovers to your fridge, with a use-by date. They show up on Today.
       </p>
       <div className="options">
         {recipes.filter((r) => recipeType(r) === 'batch').map((r) => (
