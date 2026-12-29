@@ -1,7 +1,6 @@
 import { Fragment, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { signOut, useSync, type SyncStatus } from '../sync'
-import { Logo } from '../components/Logo'
 import { useStore } from '../store'
 import { DEFAULT_MEAL_TIMES } from '../lib/planner'
 
@@ -23,10 +22,6 @@ export function AccountScreen() {
         <h1>Account</h1>
         <p className="muted">{STATUS[status]}</p>
       </header>
-      <div className="brand">
-        <Logo size={44} className="brand-mark" />
-        <span className="brand-name">Stocked</span>
-      </div>
 
       {!supabase ? (
         <div className="surface empty">

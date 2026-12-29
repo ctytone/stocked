@@ -49,13 +49,10 @@ export function TodayScreen() {
       <div className="today">
         <header className="top">
           <h1>{now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</h1>
+          <p className="muted">{label(today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
         </header>
 
-        <section className="day surface">
-          <h2 className="day-head">
-            {label(today, { weekday: 'long' })}
-            <span className="muted"> {label(today, { month: 'long', day: 'numeric' })}</span>
-          </h2>
+        <section className="day surface" aria-label="Meals today">
           {MEAL_TYPES.map((mt) => {
             const names = eatenAt(meals, today, mt).map(mealName).join(', ')
             return (
